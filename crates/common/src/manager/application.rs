@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -923,10 +923,10 @@ mod bundled_webadmin_tests {
             id: ObjectId::new(ObjectType::Application, Id::singleton()),
             revision: 0,
             object: Application {
-                resource_url: "https://example.org/custom.zip".into(),
+                resource_url: "https://example.org/custom-admin.zip".into(),
                 ..Default::default()
             },
         });
-        assert_eq!(manager.url, "https://example.org/custom.zip");
+        assert_eq!(manager.url, "https://example.org/custom-admin.zip");
     }
 }

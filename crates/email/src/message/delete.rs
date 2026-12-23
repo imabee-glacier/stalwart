@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -104,9 +104,8 @@ impl EmailDeletion for Server {
             }
             let index_builder = ObjectIndexBuilder::<_, ()>::new();
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             let index_builder = index_builder.with_tenant_id(changed_by.tenant_id);
             // SPDX-SnippetEnd
             batch
@@ -278,7 +277,7 @@ impl EmailDeletion for Server {
         let changed_by = ChangedBy {
             account_id,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_id: self
                 .account(account_id)

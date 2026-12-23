@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -22,7 +22,7 @@ impl SearchStore {
                     #[cfg(feature = "mysql")]
                     crate::Store::MySQL(store) => SearchStore::MySQL(store),
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     #[cfg(any(feature = "postgres", feature = "mysql"))]
                     crate::Store::SQLReadReplica(store) => SearchStore::SQLReadReplica(store),
@@ -38,9 +38,13 @@ impl SearchStore {
             }
             #[cfg(feature = "foundation")]
             structs::SearchStore::FoundationDb(foundation_db_store) => {
-                crate::backend::foundationdb::FdbStore::open(foundation_db_store)
-                    .await
-                    .map(SearchStore::Store)
+                crate::backend::foundationdb::FdbStore::open_shared(
+                    foundation_db_store,
+                    bp,
+                    ObjectType::SearchStore.singleton(),
+                )
+                .await
+                .map(SearchStore::Store)
             }
             #[cfg(feature = "postgres")]
             structs::SearchStore::PostgreSql(postgre_sql_store) => {
@@ -49,7 +53,7 @@ impl SearchStore {
                     .map(|store| match store {
                         crate::Store::PostgreSQL(store) => SearchStore::PostgreSQL(store),
                         // SPDX-SnippetBegin
-                        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                         // SPDX-License-Identifier: AGPL-3.0-only
                         crate::Store::SQLReadReplica(store) => SearchStore::SQLReadReplica(store),
                         // SPDX-SnippetEnd
@@ -63,7 +67,7 @@ impl SearchStore {
                     .map(|store| match store {
                         crate::Store::MySQL(store) => SearchStore::MySQL(store),
                         // SPDX-SnippetBegin
-                        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                         // SPDX-License-Identifier: AGPL-3.0-only
                         crate::Store::SQLReadReplica(store) => SearchStore::SQLReadReplica(store),
                         // SPDX-SnippetEnd

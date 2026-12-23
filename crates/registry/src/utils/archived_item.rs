@@ -1,10 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::schema::prelude::{ArchivedItem, UTCDateTime};
+use std::mem;
 use types::{blob::BlobId, id::Id};
 
 impl ArchivedItem {
@@ -55,6 +56,16 @@ impl ArchivedItem {
             ArchivedItem::CalendarEvent(i) => i.created_at,
             ArchivedItem::ContactCard(i) => i.created_at,
             ArchivedItem::SieveScript(i) => i.created_at,
+        }
+    }
+
+    pub fn take_restore_name(&mut self) -> Option<String> {
+        match self {
+            ArchivedItem::FileNode(i) => Some(mem::take(&mut i.name)),
+            ArchivedItem::SieveScript(i) => Some(mem::take(&mut i.name)),
+            ArchivedItem::Email(_)
+            | ArchivedItem::CalendarEvent(_)
+            | ArchivedItem::ContactCard(_) => None,
         }
     }
 

@@ -40,10 +40,10 @@ try {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(base + '/admin/Settings/x:Branding', { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Branding', exact: true, level: 1 }).waitFor({ timeout: 15000 });
-    await page.getByRole('textbox', { name: /Default Logo/ }).waitFor();
-    const logo = page.getByRole('textbox', { name: /Default Logo/ });
-    await logo.fill('https://example.org/validation-logo.png');
-    await logo.blur();
+    const displayName = page.getByRole('textbox', { name: /Display Name/ });
+    await displayName.waitFor();
+    await displayName.fill('Validation Mail');
+    await displayName.blur();
     const saved = page.waitForResponse(
         (response) => response.request().method() === 'POST' && /\/jmap\/?$/.test(response.url()),
     );
@@ -54,8 +54,8 @@ try {
         assert.equal(Object.keys(call[1].notUpdated ?? {}).length, 0, JSON.stringify(call));
     }
     await page.reload({ waitUntil: 'networkidle' });
-    await logo.waitFor();
-    assert.equal(await logo.inputValue(), 'https://example.org/validation-logo.png');
+    await displayName.waitFor();
+    assert.equal(await displayName.inputValue(), 'Validation Mail');
     const text = await page.locator('body').innerText();
     assert(!/Try Enterprise|Unlock Enterprise|License Key|requires an Enterprise license/i.test(text));
     assert.equal(errors.length, 0, errors.join('\n'));

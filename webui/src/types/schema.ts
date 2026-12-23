@@ -4,11 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-// SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-// SPDX-License-Identifier: AGPL-3.0-only
 import type { Dashboard } from '@/features/dashboard/types/schema';
-// SPDX-SnippetEnd
 
 export interface Schema {
     objects: Record<string, ObjectType>;
@@ -21,22 +17,27 @@ export interface Schema {
     // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     dashboards: Dashboard[];
-    // SPDX-SnippetEnd
     layouts: Layout[];
 }
 
 export type ObjectType = ObjectTypeSingleton | ObjectTypeObject | ObjectTypeView;
 
+export type ObjectAction = 'Get' | 'Query' | 'Create' | 'Update' | 'Destroy';
+
 export interface ObjectTypeSingleton {
     type: 'singleton';
     description: string;
     permissionPrefix: string;
+    userData?: boolean;
 }
 
 export interface ObjectTypeObject {
     type: 'object';
     description: string;
     permissionPrefix: string;
+    navigate?: ObjectAction;
+    ownerProperty?: string;
+    userData?: boolean;
 }
 
 export interface ObjectTypeView {
@@ -59,6 +60,7 @@ export interface ObjectSchemaMultiple {
 export interface ObjectVariant {
     name: string;
     label: string;
+    explanation?: string;
     schemaName?: string;
 }
 
@@ -71,6 +73,14 @@ export interface Field {
     description: string;
     type: FieldType;
     update: FieldUpdate;
+    pattern?: string;
+    derivedFrom?: string;
+    patternHint?: string;
+    lowercase?: boolean;
+    trim?: boolean;
+    reserved?: string[];
+    keyPattern?: string;
+    keyMaxLength?: number;
 }
 
 export type FieldUpdate = 'mutable' | 'immutable' | 'serverSet';
@@ -96,12 +106,15 @@ export interface FieldTypeString {
     nullable?: boolean;
 }
 
+export type DurationUnitHint = 'seconds' | 'minutes' | 'hours' | 'days';
+
 export interface FieldTypeNumber {
     type: 'number';
     format: NumberFormat;
     min?: number;
     max?: number;
     nullable?: boolean;
+    unit?: DurationUnitHint;
 }
 
 export interface FieldTypeUtcDateTime {
@@ -215,9 +228,13 @@ export type StringFormat =
     | 'secretText'
     | 'uri'
     | 'color'
+    | 'image'
     | 'text'
     | 'html'
-    | 'sieve';
+    | 'sieve'
+    | 'localTime'
+    | 'localDate'
+    | 'scheduleKey';
 
 export type NumberFormat = 'integer' | 'unsignedInteger' | 'float' | 'size' | 'duration';
 
@@ -226,6 +243,7 @@ export interface EnumVariant {
     label: string;
     explanation?: string;
     color?: string;
+    valueFormat?: NumberFormat;
 }
 
 export interface List {
@@ -337,7 +355,6 @@ export interface Form {
 
 export interface FormSection {
     title?: string;
-    /** Shown only when creating an object: verification inputs that are never stored or read back. */
     createOnly?: boolean;
     fields: FormField[];
 }
@@ -388,9 +405,6 @@ export interface LayoutSubItemLink {
     viewName: string;
 }
 
-// SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-// SPDX-License-Identifier: AGPL-3.0-only
 export type {
     Dashboard,
     Card,
@@ -402,4 +416,3 @@ export type {
     CardSource,
     MetricFormat,
 } from '@/features/dashboard/types/schema';
-// SPDX-SnippetEnd

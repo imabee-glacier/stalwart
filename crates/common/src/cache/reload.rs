@@ -1,18 +1,18 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{
-    Core, Server,
+    BuildServer, Core, Server,
     config::{
         server::{Listeners, tls::parse_certificates},
         storage::Storage,
         telemetry::Telemetry,
     },
     ipc::{QueueEvent, RegistryChange},
-    network::security::{BlockedIps, IpWithTtl},
+    network::security::BlockedIps,
 };
 use ahash::AHashMap;
 use directory::Directories;
@@ -31,7 +31,13 @@ pub struct ReloadResult {
 
 impl Server {
     pub async fn reload_registry(&self, change: RegistryChange) -> trc::Result<ReloadResult> {
-        Box::pin(self.reload(change)).await
+        let result = Box::pin(self.reload(change)).await;
+        if change.object() == ObjectType::SpamClassifier
+            && let Err(err) = self.inner.build_server().spam_model_reload().await
+        {
+            trc::error!(err.details("Failed to reload spam classifier model"));
+        }
+        result
     }
 
     async fn reload(&self, change: RegistryChange) -> trc::Result<ReloadResult> {
@@ -47,13 +53,11 @@ impl Server {
                             .unwrap_or(u64::MAX);
 
                         if expires_at > now() {
-                            let mut ips = self.inner.data.blocked_ips.write();
-                            if let Some(ip) = ip.address.try_to_ip() {
-                                ips.block(ip, expires_at);
-                            } else {
-                                ips.blocked_ip_networks
-                                    .push(IpWithTtl::new(ip.address, expires_at));
-                            }
+                            self.inner
+                                .data
+                                .blocked_ips
+                                .write()
+                                .block(ip.address, expires_at);
                         }
                     }
                     return Ok(bootstrap.into());
@@ -70,10 +74,12 @@ impl Server {
                 let mut certificates = AHashMap::new();
                 parse_certificates(&mut bootstrap, &mut certificates, &mut Default::default())
                     .await;
-                self.inner
-                    .data
-                    .tls_certificates
-                    .store(Arc::new(certificates));
+                if !bootstrap.has_fatal_errors {
+                    self.inner
+                        .data
+                        .tls_certificates
+                        .store(Arc::new(certificates));
+                }
             }
             ObjectType::MemoryLookupKey
             | ObjectType::MemoryLookupKeyValue
@@ -104,16 +110,11 @@ impl Server {
                 let storage = &self.core.storage;
                 let storage = Storage {
                     registry: storage.registry.clone(),
-                    data: storage.data.clone(),
+                    data: bootstrap.data_store.clone(),
                     blob: storage.blob.clone(),
                     search: storage.search.clone(),
-                    // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-                    // SPDX-License-Identifier: AGPL-3.0-only
                     metrics: storage.metrics.clone(),
-
                     tracing: storage.tracing.clone(),
-                    // SPDX-SnippetEnd
                     memory: storage.memory.clone(),
                     coordinator: storage.coordinator.clone(),
                     directory: directory.default_directory,
@@ -139,16 +140,20 @@ impl Server {
 
                         if bootstrap.errors.is_empty() {
                             // Update core
-                            self.inner.shared_core.store(core.into());
+                            let core = Arc::<Core>::from(core);
+                            let previous_core = self.inner.shared_core.swap(core.clone());
+                            if !previous_core
+                                .network
+                                .security
+                                .has_same_default_roles(&core.network.security)
+                            {
+                                let cache = &self.inner.cache;
+                                cache.access_tokens.clear();
+                                cache.http_auth.retain(|_| false);
+                            }
 
                             // Update tracers
-
-                            // SPDX-SnippetBegin
-                            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-                            // SPDX-License-Identifier: AGPL-3.0-only
-
                             tracers.update();
-                            // SPDX-SnippetEnd
 
                             // Reload queue settings
                             self.inner
@@ -158,6 +163,7 @@ impl Server {
                                 .await
                                 .ok();
 
+                            bootstrap.log_notices();
                             return Ok(ReloadResult {
                                 errors: bootstrap.errors,
                                 warnings: bootstrap.warnings,
@@ -169,6 +175,7 @@ impl Server {
             }
         }
 
+        bootstrap.log_notices();
         Ok(bootstrap.into())
     }
 }

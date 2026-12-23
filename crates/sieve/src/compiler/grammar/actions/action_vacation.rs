@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -48,7 +48,7 @@ pub(crate) struct TestVacation {
     derive(serde::Serialize, serde::Deserialize)
 )]
 #[repr(u8)]
-pub(crate) enum Period {
+pub enum Period {
     Days(u64) = 0,
     Seconds(u64) = 1,
     Default = 2,

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -27,7 +27,7 @@ impl Task {
             Task::TlsReport(task) => task.status = status,
             Task::DmarcReportWindow(task) | Task::TlsReportWindow(task) => task.status = status,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Task::RestoreArchivedItem(task) => task.status = status,
             // SPDX-SnippetEnd
@@ -39,13 +39,16 @@ impl Task {
             Task::DkimManagement(task) => task.status = status,
             Task::DnsManagement(task) => task.status = status,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Task::TenantMaintenance(task) => task.status = status,
             // SPDX-SnippetEnd
             Task::ShareRevokeCleanup(task) => task.status = status,
             Task::ExternalPublicKeyMaintenance(task) => task.status = status,
             Task::BlobRecode(task) => task.status = status,
+            Task::BookingMessage(task) => task.status = status,
+            Task::BookingTimeout(task) => task.status = status,
+            Task::PollMessage(task) => task.status = status,
         }
     }
 
@@ -59,7 +62,7 @@ impl Task {
             Task::TlsReport(task) => &task.status,
             Task::DmarcReportWindow(task) | Task::TlsReportWindow(task) => &task.status,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Task::RestoreArchivedItem(task) => &task.status,
             // SPDX-SnippetEnd
@@ -71,13 +74,16 @@ impl Task {
             Task::DkimManagement(task) => &task.status,
             Task::DnsManagement(task) => &task.status,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Task::TenantMaintenance(task) => &task.status,
             // SPDX-SnippetEnd
             Task::ShareRevokeCleanup(task) => &task.status,
             Task::ExternalPublicKeyMaintenance(task) => &task.status,
             Task::BlobRecode(task) => &task.status,
+            Task::BookingMessage(task) => &task.status,
+            Task::BookingTimeout(task) => &task.status,
+            Task::PollMessage(task) => &task.status,
         }
     }
 
@@ -110,7 +116,7 @@ impl Task {
             Task::DmarcReportWindow(_) => Permission::TaskDmarcReportWindow,
             Task::TlsReportWindow(_) => Permission::TaskTlsReportWindow,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Task::RestoreArchivedItem(_) => Permission::TaskRestoreArchivedItem,
             // SPDX-SnippetEnd
@@ -122,19 +128,25 @@ impl Task {
             Task::DkimManagement(_) => Permission::TaskDkimManagement,
             Task::DnsManagement(_) => Permission::TaskDnsManagement,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Task::TenantMaintenance(_) => Permission::TaskTenantMaintenance,
             // SPDX-SnippetEnd
             Task::ShareRevokeCleanup(_) => Permission::TaskShareRevokeCleanup,
             Task::ExternalPublicKeyMaintenance(_) => Permission::TaskExternalPublicKeyMaintenance,
             Task::BlobRecode(_) => Permission::TaskBlobRecode,
+            Task::BookingMessage(_) => Permission::TaskBookingMessage,
+            Task::BookingTimeout(_) => Permission::TaskBookingTimeout,
+            Task::PollMessage(_) => Permission::TaskPollMessage,
         }
     }
 
     pub fn singleton_key(&self) -> Option<(u16, u64)> {
         match self {
             Task::ExternalPublicKeyMaintenance(_) => Some((0, u64::MAX)),
+            Task::BookingMessage(task) => Some((0, task.document_id.id())),
+            Task::BookingTimeout(task) => Some((0, task.document_id.id())),
+            Task::PollMessage(task) => Some((task.action.to_id(), task.document_id.id())),
             Task::BlobRecode(task) => Some((0, task.shard_index.unwrap_or(u64::MAX))),
             Task::AcmeRenewal(task) | Task::DkimManagement(task) => Some((0, task.domain_id.id())),
             Task::DmarcReportWindow(task) | Task::TlsReportWindow(task) => {
@@ -144,7 +156,7 @@ impl Task {
                 Some((task.maintenance_type.to_id(), task.account_id.id()))
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Task::TenantMaintenance(task) => {
                 Some((task.maintenance_type.to_id(), task.tenant_id.id()))
@@ -158,10 +170,18 @@ impl Task {
                     TaskStoreMaintenanceType::PurgeAccounts
                     | TaskStoreMaintenanceType::PurgeData
                     | TaskStoreMaintenanceType::PurgeBlob
+                    | TaskStoreMaintenanceType::Backup
                     | TaskStoreMaintenanceType::ReindexAccounts
                     | TaskStoreMaintenanceType::ResetUserQuotas,
                     _,
                 ) => Some((task.maintenance_type.to_id(), u64::MAX)),
+                // SPDX-SnippetBegin
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                // SPDX-License-Identifier: AGPL-3.0-only
+                (TaskStoreMaintenanceType::RepairBlobMirror, _) => {
+                    Some((task.maintenance_type.to_id(), u64::MAX))
+                }
+                // SPDX-SnippetEnd
                 _ => None,
             },
             Task::SpamFilterMaintenance(task) => match task.maintenance_type {
@@ -181,6 +201,9 @@ impl Task {
             Task::CalendarAlarmEmail(task) => task.document_id = document_id,
             Task::CalendarAlarmNotification(task) => task.document_id = document_id,
             Task::CalendarItipMessage(task) => task.document_id = document_id,
+            Task::BookingMessage(task) => task.document_id = document_id,
+            Task::BookingTimeout(task) => task.document_id = document_id,
+            Task::PollMessage(task) => task.document_id = document_id,
             _ => unreachable!("task type does not carry a document id"),
         }
     }

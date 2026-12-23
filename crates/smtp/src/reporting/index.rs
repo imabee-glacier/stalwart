@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -31,9 +31,8 @@ use store::{
     xxhash_rust::xxh3::Xxh3,
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use types::id::Id;
 // SPDX-SnippetEnd
 
@@ -148,13 +147,15 @@ pub trait InternalReportIndex: ObjectImpl + Pickle {
     }
 }
 
+const MAX_TEXT_KEYS: usize = 1024;
+const MAX_TEXT_LEN: usize = 255;
+
 pub trait ExternalReportIndex: ObjectImpl + Pickle {
     fn text(&self) -> impl Iterator<Item = &str>;
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     fn tenant_id(&self) -> Option<Id>;
     // SPDX-SnippetEnd
 
@@ -170,13 +171,19 @@ pub trait ExternalReportIndex: ObjectImpl + Pickle {
         let object_id = Self::OBJECT.to_id();
         let mut index_builder = IndexBuilder::default();
         for text in self.text() {
-            index_builder.text(Property::Text, text);
+            if index_builder.keys.len() >= MAX_TEXT_KEYS {
+                break;
+            }
+            index_builder.text(
+                Property::Text,
+                text.get(..text.floor_char_boundary(MAX_TEXT_LEN))
+                    .unwrap_or_default(),
+            );
         }
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if let Some(tenant_id) = self.tenant_id() {
             index_builder.search(Property::MemberTenantId, tenant_id.id());
         }
@@ -296,10 +303,9 @@ impl ExternalReportIndex for ArfExternalReport {
     fn text(&self) -> impl Iterator<Item = &str> {
         let report = &self.report;
 
-        report
-            .reported_domains
-            .iter()
-            .filter_map(|s| non_empty(s))
+        non_empty(&self.from)
+            .into_iter()
+            .chain(report.reported_domains.iter().filter_map(|s| non_empty(s)))
             .chain(
                 [
                     report.dkim_domain.as_deref(),
@@ -311,13 +317,11 @@ impl ExternalReportIndex for ArfExternalReport {
                 .flatten()
                 .filter_map(non_empty),
             )
-            .chain(non_empty(&self.from))
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     fn tenant_id(&self) -> Option<Id> {
         self.member_tenant_id
     }
@@ -348,9 +352,9 @@ impl ExternalReportIndex for DmarcExternalReport {
     fn text(&self) -> impl Iterator<Item = &str> {
         let report = &self.report;
 
-        non_empty(&report.email)
+        non_empty(&self.from)
             .into_iter()
-            .filter_map(non_empty)
+            .chain(non_empty(&report.email))
             .chain(non_empty(&report.policy_domain))
             .chain(report.records.iter().flat_map(|r| {
                 r.envelope_to
@@ -362,13 +366,11 @@ impl ExternalReportIndex for DmarcExternalReport {
                     .chain(r.dkim_results.iter().filter_map(|d| non_empty(&d.domain)))
                     .chain(r.spf_results.iter().filter_map(|s| non_empty(&s.domain)))
             }))
-            .chain(non_empty(&self.from))
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     fn tenant_id(&self) -> Option<Id> {
         self.member_tenant_id
     }
@@ -421,10 +423,9 @@ impl ExternalReportIndex for TlsExternalReport {
     fn text(&self) -> impl Iterator<Item = &str> {
         let report = &self.report;
 
-        report
-            .policies
-            .iter()
-            .flat_map(|p| {
+        non_empty(&self.from)
+            .into_iter()
+            .chain(report.policies.iter().flat_map(|p| {
                 non_empty(&p.policy_domain)
                     .into_iter()
                     .chain(p.mx_hosts.iter().filter_map(|s| non_empty(s)))
@@ -433,14 +434,12 @@ impl ExternalReportIndex for TlsExternalReport {
                             .into_iter()
                             .chain(non_empty_opt(&fd.receiving_mx_helo))
                     }))
-            })
-            .chain(non_empty(&self.from))
+            }))
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     fn tenant_id(&self) -> Option<Id> {
         self.member_tenant_id
     }

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -25,7 +25,7 @@ use groupware::{
 };
 use http_proto::HttpResponse;
 use hyper::StatusCode;
-use registry::schema::enums::StorageQuota;
+use registry::schema::enums::{Permission, StorageQuota};
 use store::write::{BatchBuilder, now};
 use store::{
     ValueKey,
@@ -136,7 +136,12 @@ impl FileUpdateRequestHandler for Server {
             {
                 Ok(_) => {}
                 Err(DavError::Code(StatusCode::PRECONDITION_FAILED))
-                    if headers.ret == Return::Representation =>
+                    if headers.ret == Return::Representation
+                        && access_token.has_permission(Permission::DavFileGet)
+                        && (access_token.is_member(account_id)
+                            || resources
+                                .file_acl(access_token, document_id)
+                                .contains(Acl::Read)) =>
                 {
                     let file = node
                         .inner
@@ -180,12 +185,10 @@ impl FileUpdateRequestHandler for Server {
 
             let account = self.account(account_id).await?;
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             // Validate quota
-
             let extra_bytes = (bytes.len() as u64).saturating_sub(u32::from(file.size) as u64);
-
             if extra_bytes > 0 {
                 self.has_available_tenant_quota(&account, extra_bytes)
                     .await?;
@@ -271,10 +274,9 @@ impl FileUpdateRequestHandler for Server {
             })?;
 
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             // Validate quota
-
             if !bytes.is_empty() {
                 self.has_available_tenant_quota(&account, bytes.len() as u64)
                     .await?;

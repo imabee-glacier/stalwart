@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -41,6 +41,7 @@ pub enum Command {
     Status,
     Append,
     Idle,
+    Compress,
 
     // Client Commands - Selected State
     Close,
@@ -142,6 +143,7 @@ impl Command {
             Command::Status => "STATUS completed",
             Command::Append => "APPEND completed",
             Command::Idle => "IDLE completed",
+            Command::Compress => "COMPRESS completed",
             Command::Close => "CLOSE completed",
             Command::Unselect => "UNSELECT completed",
             Command::Expunge(false) => "EXPUNGE completed",

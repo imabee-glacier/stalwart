@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -29,12 +29,21 @@ use registry::{
 };
 use store::write::now;
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
-use store::write::SearchIndex;
+use common::telemetry::alerts::AlertTracker;
+use store::{BlobStore, write::SearchIndex};
 // SPDX-SnippetEnd
 use trc::{ClusterEvent, Collector, MetricType, TaskManagerEvent, TelemetryEvent};
+
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+enum AlertRun {
+    Idle(AlertTracker),
+    Running(tokio::task::JoinHandle<AlertTracker>),
+}
+// SPDX-SnippetEnd
 
 #[derive(PartialEq, Eq)]
 struct Action {
@@ -47,17 +56,18 @@ enum Event {
     PurgeAccount,
     PurgeDataStore,
     PurgeBlobStore,
+    Backup,
     OtelMetrics,
     CalculateMetrics,
     TrainSpamClassifier,
     CheckExternalPublicKeys,
     RenewNodeIdLease,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     InternalMetrics,
-
     AlertMetrics,
+    RepairBlobMirror,
     // SPDX-SnippetEnd
 }
 
@@ -67,9 +77,8 @@ struct Queue {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 const METRIC_ALERTS_INTERVAL: Duration = Duration::from_secs(5 * 60);
 // SPDX-SnippetEnd
 
@@ -95,6 +104,10 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
             queue.schedule(
                 Instant::now() + server.core.email.blob_purge_frequency.time_to_next(),
                 Event::PurgeBlobStore,
+            );
+            queue.schedule(
+                Instant::now() + server.core.email.backup_frequency.time_to_next(),
+                Event::Backup,
             );
 
             // Node ID lease renewal
@@ -143,31 +156,25 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
             // Calculate expensive metrics
             queue.schedule(Instant::now(), Event::CalculateMetrics);
 
-            // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-            // SPDX-License-Identifier: AGPL-3.0-only
+            queue.schedule(
+                Instant::now() + server.core.runtime.metrics_interval.time_to_next(),
+                Event::InternalMetrics,
+            );
 
-            {
+            queue.schedule(Instant::now() + METRIC_ALERTS_INTERVAL, Event::AlertMetrics);
+            if let BlobStore::Mirrored(mirror) = server.blob_store() {
                 queue.schedule(
-                    Instant::now() + server.core.metrics_interval.time_to_next(),
-                    Event::InternalMetrics,
+                    Instant::now() + mirror.repair_interval(),
+                    Event::RepairBlobMirror,
                 );
-
-                queue.schedule(Instant::now() + METRIC_ALERTS_INTERVAL, Event::AlertMetrics);
             }
-
-            // SPDX-SnippetEnd
         }
 
-        // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-        // SPDX-License-Identifier: AGPL-3.0-only
         // Metrics history
-
         let metrics_history = common::telemetry::metrics::store::SharedMetricHistory::default();
-        // SPDX-SnippetEnd
 
         let mut next_metric_update = Instant::now();
+        let mut alert_run = AlertRun::Idle(AlertTracker::default());
 
         loop {
             tokio::time::sleep(queue.wake_up_time()).await;
@@ -236,6 +243,28 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
                             }));
                         }
                     }
+                    Event::Backup => {
+                        queue.schedule(
+                            Instant::now() + server.core.email.backup_frequency.time_to_next(),
+                            Event::Backup,
+                        );
+
+                        if let Some(tasks) = tasks.as_mut()
+                            && server.core.email.backup_enabled
+                            && server.store().supports_backup()
+                        {
+                            trc::event!(
+                                TaskManager(TaskManagerEvent::TaskQueued),
+                                Type = TaskStoreMaintenanceType::Backup.as_str()
+                            );
+
+                            tasks.push(Task::StoreMaintenance(TaskStoreMaintenance {
+                                maintenance_type: TaskStoreMaintenanceType::Backup,
+                                status: TaskStatus::now(),
+                                shard_index: None,
+                            }));
+                        }
+                    }
                     Event::RenewNodeIdLease => {
                         queue.schedule(
                             Instant::now() + server.registry().refresh_node_id_interval(),
@@ -293,10 +322,6 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
                         tokio::spawn(async move {
                             let elapsed = Instant::now();
                             if server.core.network.roles.metrics_calculate {
-                                // SPDX-SnippetBegin
-                                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-                                // SPDX-License-Identifier: AGPL-3.0-only
-
                                 {
                                     // Obtain queue size
                                     match server.total_queued_messages().await {
@@ -396,10 +421,6 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
                                 }
                             }
 
-                            // SPDX-SnippetBegin
-                            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-                            // SPDX-License-Identifier: AGPL-3.0-only
-
                             {
                                 let caches = &server.inner.cache;
                                 Collector::update_gauge(
@@ -415,7 +436,6 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
                                     caches.other_weight(),
                                 );
                             }
-                            // SPDX-SnippetEnd
 
                             match tokio::task::spawn_blocking(memory_stats::memory_stats).await {
                                 Ok(Some(stats)) => {
@@ -496,15 +516,13 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
                     }
 
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     Event::InternalMetrics => {
-                        {
-                            queue.schedule(
-                                Instant::now() + server.core.metrics_interval.time_to_next(),
-                                Event::InternalMetrics,
-                            );
-                        }
+                        queue.schedule(
+                            Instant::now() + server.core.runtime.metrics_interval.time_to_next(),
+                            Event::InternalMetrics,
+                        );
 
                         if server.core.storage.metrics.is_active() {
                             use common::telemetry::metrics::store::MetricsStore;
@@ -532,11 +550,27 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
                         queue
                             .schedule(Instant::now() + METRIC_ALERTS_INTERVAL, Event::AlertMetrics);
 
-                        let server = server.clone();
-                        tokio::spawn(async move {
-                            if let Some(messages) = server.process_alerts().await {
+                        let tracker = match std::mem::replace(
+                            &mut alert_run,
+                            AlertRun::Idle(AlertTracker::default()),
+                        ) {
+                            AlertRun::Idle(tracker) => Some(tracker),
+                            AlertRun::Running(handle) if handle.is_finished() => {
+                                Some(handle.await.unwrap_or_default())
+                            }
+                            running => {
+                                alert_run = running;
+                                None
+                            }
+                        };
+
+                        if let Some(mut tracker) = tracker {
+                            let server = server.clone();
+                            alert_run = AlertRun::Running(tokio::spawn(async move {
                                 use smtp::reporting::send::MtaReportSend;
 
+                                let (messages, pending) =
+                                    server.evaluate_alerts(&mut tracker).await;
                                 for message in messages {
                                     server
                                         .send_autogenerated(
@@ -548,9 +582,38 @@ pub fn spawn_task_scheduler(inner: Arc<Inner>) {
                                         )
                                         .await;
                                 }
+                                pending.deliver(&mut tracker).await;
+                                tracker
+                            }));
+                        } else {
+                            trc::event!(
+                                Telemetry(TelemetryEvent::AlertError),
+                                Details = "Skipped alert evaluation: the previous run is still in progress"
+                            );
+                        }
+                    }
+
+                    Event::RepairBlobMirror => {
+                        if let BlobStore::Mirrored(mirror) = server.blob_store() {
+                            queue.schedule(
+                                Instant::now() + mirror.repair_interval(),
+                                Event::RepairBlobMirror,
+                            );
+
+                            if let Some(tasks) = tasks.as_mut() {
+                                trc::event!(
+                                    TaskManager(TaskManagerEvent::TaskQueued),
+                                    Type = TaskStoreMaintenanceType::RepairBlobMirror.as_str()
+                                );
+
+                                tasks.push(Task::StoreMaintenance(TaskStoreMaintenance {
+                                    maintenance_type: TaskStoreMaintenanceType::RepairBlobMirror,
+                                    status: TaskStatus::now(),
+                                    shard_index: None,
+                                }));
                             }
-                        });
-                    } // SPDX-SnippetEnd
+                        }
+                    }
                 }
             }
 
@@ -610,17 +673,18 @@ impl Event {
             Event::PurgeAccount => "purgeAccount",
             Event::PurgeDataStore => "purgeDataStore",
             Event::PurgeBlobStore => "purgeBlobStore",
+            Event::Backup => "backup",
             Event::OtelMetrics => "otelMetrics",
             Event::CalculateMetrics => "calculateMetrics",
             Event::TrainSpamClassifier => "trainSpamClassifier",
             Event::CheckExternalPublicKeys => "checkExternalPublicKeys",
             Event::RenewNodeIdLease => "renewNodeIdLease",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <info@stalwartlabs.com>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <info@stalwartlabs.com>
             // SPDX-License-Identifier: AGPL-3.0-only
             Event::InternalMetrics => "internalMetrics",
-
             Event::AlertMetrics => "alertMetrics",
+            Event::RepairBlobMirror => "repairBlobMirror",
             // SPDX-SnippetEnd
         }
     }

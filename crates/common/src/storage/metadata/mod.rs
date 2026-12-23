@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -60,7 +60,7 @@ pub struct MetadataPresence {
 pub struct MetadataWrite {
     pub account_id: u32,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -75,7 +75,7 @@ pub struct PrivateMetadataWrite {
     pub owner_id: u32,
     pub viewer_id: u32,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub viewer_tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -177,7 +177,7 @@ impl BatchCursor {
 fn add_quota(
     batch: &mut BatchBuilder,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -186,9 +186,8 @@ fn add_quota(
     if delta != 0 {
         batch.add(ValueClass::Quota, delta);
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if let Some(tenant_id) = tenant_id {
             batch.add(ValueClass::TenantQuota(tenant_id), delta);
         }
@@ -263,9 +262,8 @@ impl MetadataWrite {
             None => batch.clear(MetadataClass::Shared),
         };
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         add_quota(batch, self.tenant_id, delta);
         // SPDX-SnippetEnd
 
@@ -360,9 +358,8 @@ impl PrivateMetadataWrite {
         if delta != 0 {
             batch.with_account_id(viewer);
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             add_quota(batch, self.viewer_tenant_id, delta);
             // SPDX-SnippetEnd
         }

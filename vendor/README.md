@@ -1,7 +1,7 @@
 # Dependency patches
 
 `zenoh-transport` is the unmodified crates.io 1.10.2 source, except that its
-normalized Cargo.toml selects `lz4_flex` 0.14.0 instead of 0.10.0. The original
+normalized Cargo.toml selects `lz4_flex` 0.14.2 instead of 0.10.0. The original
 manifest is retained; the upstream revision and archive checksum are recorded below. The LZ4 block
 wire format and the five compression/decompression API calls are unchanged.
 

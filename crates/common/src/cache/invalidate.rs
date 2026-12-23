@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -7,14 +7,15 @@
 use crate::{
     Inner, Server,
     auth::{EmailAddressRef, EmailCache},
+    brand::BrandKey,
     gateway::resolver::KeyCacheKey,
-    ipc::{BroadcastEvent, CacheInvalidation, PushNotification},
+    ipc::{BroadcastEvent, CacheInvalidation, PushEvent, PushNotification},
 };
 use ahash::AHashSet;
 use registry::{
     schema::{
         prelude::{Object, ObjectInner, ObjectType, Property},
-        structs::{Account, Credential, EmailAlias},
+        structs::{Account, Credential, DnsManagement, EmailAlias},
     },
     types::{id::ObjectId, list::List},
 };
@@ -78,10 +79,26 @@ impl Inner {
     }
 }
 
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy)]
+pub struct TenantMove {
+    pub account_id: u32,
+    pub tenant_id: Option<u32>,
+}
+// SPDX-SnippetEnd
+
 #[derive(Debug, Default)]
 pub struct CacheInvalidationBuilder {
     changes: AHashSet<CacheInvalidation>,
     revoke_oauth_grants: Vec<u32>,
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    tenant_members: Vec<u32>,
+    tenant_moves: Vec<TenantMove>,
+    // SPDX-SnippetEnd
 }
 
 impl CacheInvalidationBuilder {
@@ -98,12 +115,16 @@ impl CacheInvalidationBuilder {
                 let permissions_changed = current.permissions != new.permissions;
                 let roles_changed = current.roles != new.roles;
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 let tenant_changed = current.member_tenant_id != new.member_tenant_id;
+                if tenant_changed {
+                    self.tenant_moves.push(TenantMove {
+                        account_id: id,
+                        tenant_id: new.member_tenant_id.map(|id| id.document_id()),
+                    });
+                }
                 // SPDX-SnippetEnd
-
                 let details_changed =
                     current.locale != new.locale || current.description != new.description;
                 let groups_changed = current.member_group_ids != new.member_group_ids;
@@ -153,12 +174,16 @@ impl CacheInvalidationBuilder {
                 let permissions_changed = current.permissions != new.permissions;
                 let roles_changed = current.roles != new.roles;
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 let tenant_changed = current.member_tenant_id != new.member_tenant_id;
+                if tenant_changed {
+                    self.tenant_moves.push(TenantMove {
+                        account_id: id,
+                        tenant_id: new.member_tenant_id.map(|id| id.document_id()),
+                    });
+                }
                 // SPDX-SnippetEnd
-
                 let details_changed =
                     current.locale != new.locale || current.description != new.description;
                 let aliases_changed = current.aliases != new.aliases;
@@ -185,21 +210,70 @@ impl CacheInvalidationBuilder {
                 }
             }
 
+            (ObjectInner::Account(current), ObjectInner::Account(new))
+                if let (Account::Resource(current), Account::Resource(new)) =
+                    (current.as_ref(), new.as_ref()) =>
+            {
+                let was_renamed =
+                    (current.name != new.name) || (current.domain_id != new.domain_id);
+                // SPDX-SnippetBegin
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                // SPDX-License-Identifier: AGPL-3.0-only
+                let tenant_changed = current.member_tenant_id != new.member_tenant_id;
+                if tenant_changed {
+                    self.tenant_moves.push(TenantMove {
+                        account_id: id,
+                        tenant_id: new.member_tenant_id.map(|id| id.document_id()),
+                    });
+                }
+                // SPDX-SnippetEnd
+                let aliases_changed = current.aliases != new.aliases;
+
+                if was_renamed
+                    || aliases_changed
+                    || tenant_changed
+                    || current.kind != new.kind
+                    || current.quotas != new.quotas
+                    || current.locale != new.locale
+                    || current.description != new.description
+                {
+                    self.invalidate(CacheInvalidation::Account(id));
+                }
+
+                if was_renamed || aliases_changed {
+                    self.invalidate_negative_email(&new_object.inner);
+                }
+
+                if tenant_changed
+                    || current.roles != new.roles
+                    || current.permissions != new.permissions
+                {
+                    self.invalidate(CacheInvalidation::AccessToken(id));
+                }
+
+                if was_renamed {
+                    self.invalidate(CacheInvalidation::GroupwareResources(id));
+                }
+            }
+
             (ObjectInner::Domain(current), ObjectInner::Domain(new)) => {
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
-                let directory_changed = (current.directory_id != new.directory_id)
+                let enterprise_changed = (current.directory_id != new.directory_id)
                     || (current.member_tenant_id != new.member_tenant_id);
                 // SPDX-SnippetEnd
 
                 if (current.name != new.name)
                     || (current.aliases != new.aliases)
-                    || directory_changed
+                    || enterprise_changed
                     || (current.catch_all_address != new.catch_all_address)
                     || (current.sub_addressing != new.sub_addressing)
                     || (current.allow_relaying != new.allow_relaying)
+                    || (current.dns_management.allows_subdomain_signing()
+                        != new.dns_management.allows_subdomain_signing())
+                    || (matches!(current.dns_management, DnsManagement::Automatic(_))
+                        != matches!(new.dns_management, DnsManagement::Automatic(_)))
                     || (current.enable != new.enable)
                 {
                     self.invalidate(CacheInvalidation::Domain(id));
@@ -209,14 +283,9 @@ impl CacheInvalidationBuilder {
                     self.invalidate(CacheInvalidation::DomainNegative);
                 }
 
-                // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-                // SPDX-License-Identifier: AGPL-3.0-only
-
-                if current.logo != new.logo {
-                    self.invalidate(CacheInvalidation::DomainLogo(id));
+                if enterprise_changed || current.branding != new.branding {
+                    self.invalidate(CacheInvalidation::DomainBrand(id));
                 }
-                // SPDX-SnippetEnd
             }
 
             (ObjectInner::DkimSignature(current), ObjectInner::DkimSignature(new)) => {
@@ -246,21 +315,26 @@ impl CacheInvalidationBuilder {
             }
 
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             (ObjectInner::Tenant(current), ObjectInner::Tenant(new)) => {
-                if (current.permissions != new.permissions)
-                    || (current.roles != new.roles)
-                    || (current.quotas != new.quotas)
-                {
+                let permissions_changed =
+                    (current.permissions != new.permissions) || (current.roles != new.roles);
+                if permissions_changed || (current.quotas != new.quotas) {
                     self.invalidate(CacheInvalidation::Tenant(id));
                 }
+                if permissions_changed && !self.tenant_members.contains(&id) {
+                    self.tenant_members.push(id);
+                }
 
-                if current.logo != new.logo {
-                    self.invalidate(CacheInvalidation::TenantLogo(id));
+                if current.branding != new.branding {
+                    self.invalidate(CacheInvalidation::TenantBrand(id));
                 }
             }
             // SPDX-SnippetEnd
+            (ObjectInner::Branding(current), ObjectInner::Branding(new)) if current != new => {
+                self.invalidate(CacheInvalidation::Branding);
+            }
             (ObjectInner::Role(current), ObjectInner::Role(new))
                 if (current.enabled_permissions != new.enabled_permissions)
                     || (current.disabled_permissions != new.disabled_permissions)
@@ -269,7 +343,7 @@ impl CacheInvalidationBuilder {
                 self.invalidate(CacheInvalidation::Role(id));
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             (ObjectInner::Role(current), ObjectInner::Role(new))
                 if current.member_tenant_id != new.member_tenant_id =>
@@ -318,7 +392,7 @@ impl CacheInvalidationBuilder {
             }
             ObjectInner::Domain(_) => {
                 self.invalidate(CacheInvalidation::Domain(id));
-                self.invalidate(CacheInvalidation::DomainLogo(id));
+                self.invalidate(CacheInvalidation::DomainBrand(id));
             }
             ObjectInner::DkimSignature(object) => {
                 self.invalidate(CacheInvalidation::DkimSignature(
@@ -326,11 +400,11 @@ impl CacheInvalidationBuilder {
                 ));
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             ObjectInner::Tenant(_) => {
                 self.invalidate(CacheInvalidation::Tenant(id));
-                self.invalidate(CacheInvalidation::TenantLogo(id));
+                self.invalidate(CacheInvalidation::TenantBrand(id));
             }
             // SPDX-SnippetEnd
             ObjectInner::Role(_) => {
@@ -358,6 +432,9 @@ impl CacheInvalidationBuilder {
                     object.domain_id().document_id(),
                 ));
             }
+            ObjectInner::Branding(_) => {
+                self.invalidate(CacheInvalidation::Branding);
+            }
             _ => {}
         }
         self.invalidate_negative_email(&object.inner);
@@ -368,6 +445,7 @@ impl CacheInvalidationBuilder {
             ObjectInner::Account(account) => match account.as_ref() {
                 Account::User(account) => (&account.name, account.domain_id, &account.aliases),
                 Account::Group(account) => (&account.name, account.domain_id, &account.aliases),
+                Account::Resource(account) => (&account.name, account.domain_id, &account.aliases),
             },
             ObjectInner::MailingList(list) => (&list.name, list.domain_id, &list.aliases),
             _ => return,
@@ -395,16 +473,20 @@ impl CacheInvalidationBuilder {
         current: &List<Credential>,
         new: &List<Credential>,
     ) {
-        let new_passkeys = passkey_ids(new);
-        if (password_secret(current) != password_secret(new)
-            || passkey_ids(current)
-                .iter()
-                .any(|key| !new_passkeys.contains(key)))
+        if (password_secret(current) != password_secret(new) || is_passkey_removed(current, new))
             && !self.revoke_oauth_grants.contains(&account_id)
         {
             self.revoke_oauth_grants.push(account_id);
         }
     }
+
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    pub fn take_tenant_moves(&mut self) -> Vec<TenantMove> {
+        std::mem::take(&mut self.tenant_moves)
+    }
+    // SPDX-SnippetEnd
 
     pub fn with_invalidation(mut self, change: CacheInvalidation) -> Self {
         self.invalidate(change);
@@ -420,7 +502,7 @@ impl Server {
     ) {
         changes.invalidate(CacheInvalidation::AccessToken(grantee_id));
         let result = match self.try_account(grantee_id).await {
-            Ok(Some(grantee)) if !grantee.is_user_account() => self
+            Ok(Some(grantee)) if grantee.is_group_account() => self
                 .registry()
                 .query::<RoaringBitmap>(
                     RegistryQuery::new(ObjectType::Account)
@@ -458,6 +540,15 @@ impl Server {
             }
         }
 
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        for tenant_id in std::mem::take(&mut changes.tenant_members) {
+            self.invalidate_tenant_members(tenant_id, &mut changes.changes)
+                .await?;
+        }
+        // SPDX-SnippetEnd
+
         let mut changes = changes.changes;
         if changes.is_empty() {
             return Ok(());
@@ -491,22 +582,13 @@ impl Server {
                                 ));
                             }
                             // SPDX-SnippetBegin
-                            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                             // SPDX-License-Identifier: AGPL-3.0-only
                             ObjectType::Tenant => {
-                                // Invalidate all accounts of the tenant
                                 let tenant_id = linked_object.id().document_id();
                                 changes.insert(CacheInvalidation::Tenant(tenant_id));
-                                for account_id in self
-                                    .registry()
-                                    .query::<RoaringBitmap>(
-                                        RegistryQuery::new(ObjectType::Account)
-                                            .with_tenant(tenant_id.into()),
-                                    )
-                                    .await?
-                                {
-                                    changes.insert(CacheInvalidation::AccessToken(account_id));
-                                }
+                                self.invalidate_tenant_members(tenant_id, &mut changes)
+                                    .await?;
                             }
                             // SPDX-SnippetEnd
                             ObjectType::Role => {
@@ -530,6 +612,29 @@ impl Server {
         Ok(())
     }
 
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    async fn invalidate_tenant_members(
+        &self,
+        tenant_id: u32,
+        changes: &mut AHashSet<CacheInvalidation>,
+    ) -> trc::Result<()> {
+        use trc::AddContext;
+
+        let account_ids = self
+            .registry()
+            .query::<RoaringBitmap>(
+                RegistryQuery::new(ObjectType::Account).with_tenant(tenant_id.into()),
+            )
+            .await
+            .caused_by(trc::location!())?;
+        changes.reserve(usize::try_from(account_ids.len()).unwrap_or_default());
+        changes.extend(account_ids.into_iter().map(CacheInvalidation::AccessToken));
+        Ok(())
+    }
+    // SPDX-SnippetEnd
+
     pub fn invalidate_all_local_caches(&self) {
         self.invalidate_all_local_negative_caches();
         self.inner.cache.access_tokens.clear();
@@ -541,9 +646,8 @@ impl Server {
         self.inner.cache.domain_names.clear();
         self.inner.cache.emails.clear();
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         self.inner.cache.tenants.clear();
         // SPDX-SnippetEnd
         self.inner.cache.clear_resources();
@@ -553,7 +657,19 @@ impl Server {
         self.inner.cache.roles.clear();
         self.inner.cache.lists.clear();
         self.inner.cache.directory_recipients.clear();
-        self.inner.data.logos.lock().clear();
+        self.inner.data.brands.lock().clear();
+        if self.core.network.roles.push_notifications {
+            let push_tx = self.inner.ipc.push_tx.clone();
+            tokio::spawn(async move {
+                if push_tx.send(PushEvent::AccessChangedAll).await.is_err() {
+                    trc::event!(
+                        Server(trc::ServerEvent::ThreadError),
+                        Details = "Error sending push access change.",
+                        CausedBy = trc::location!()
+                    );
+                }
+            });
+        }
     }
 
     pub fn invalidate_all_local_negative_caches(&self) {
@@ -582,12 +698,12 @@ impl Server {
         let mut domain_names = IdFilter::default();
         let mut email_accounts = IdFilter::default();
         let mut email_lists = IdFilter::default();
-        let mut domain_logos = IdFilter::default();
+        let mut domain_brands = IdFilter::default();
+        let mut all_brands = false;
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
-        let mut tenant_logos = IdFilter::default();
+        let mut tenant_brands = IdFilter::default();
         // SPDX-SnippetEnd
         let mut default_role_changed = false;
 
@@ -622,7 +738,7 @@ impl Server {
                     cache.dkim_signers.remove(id);
                 }
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
                 CacheInvalidation::Tenant(id) => {
                     cache.tenants.remove(id);
@@ -636,14 +752,17 @@ impl Server {
                     cache.lists.remove(id);
                     email_lists.insert(*id);
                 }
-                CacheInvalidation::DomainLogo(id) => {
-                    domain_logos.insert(*id);
+                CacheInvalidation::DomainBrand(id) => {
+                    domain_brands.insert(*id);
+                }
+                CacheInvalidation::Branding => {
+                    all_brands = true;
                 }
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-                CacheInvalidation::TenantLogo(id) => {
-                    tenant_logos.insert(*id);
+                CacheInvalidation::TenantBrand(id) => {
+                    tenant_brands.insert(*id);
                 }
                 // SPDX-SnippetEnd
                 CacheInvalidation::EmailNegative {
@@ -679,15 +798,14 @@ impl Server {
             &mut domain_names,
             &mut email_accounts,
             &mut email_lists,
-            &mut domain_logos,
+            &mut domain_brands,
         ] {
             filter.seal();
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
-        tenant_logos.seal();
+        tenant_brands.seal();
         // SPDX-SnippetEnd
 
         if default_role_changed {
@@ -731,21 +849,52 @@ impl Server {
             });
         }
 
-        // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-        // SPDX-License-Identifier: AGPL-3.0-only
-
-        if !domain_logos.is_empty() || !tenant_logos.is_empty() {
-            self.inner.data.logos.lock().retain(|_, v| {
-                !domain_logos.contains(v.domain_id)
-                    && v.tenant_id.is_none_or(|id| !tenant_logos.contains(id))
-            });
+        if all_brands {
+            self.inner.data.brands.lock().clear();
+        } else {
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            if !domain_brands.is_empty() || !tenant_brands.is_empty() {
+                self.inner
+                    .data
+                    .brands
+                    .lock()
+                    .retain(|key, brand| match key {
+                        BrandKey::Global => true,
+                        BrandKey::Tenant(id) => !tenant_brands.contains(*id),
+                        BrandKey::Domain(id) => {
+                            !domain_brands.contains(*id)
+                                && brand
+                                    .tenant_id()
+                                    .is_none_or(|id| !tenant_brands.contains(id))
+                        }
+                    });
+            }
+            // SPDX-SnippetEnd
         }
-        // SPDX-SnippetEnd
 
         if !negative_emails.is_empty() {
             cache.emails_negative.retain(|key| {
                 !negative_emails.contains(&(key.domain_id, hash_local_part(&key.local_part)))
+            });
+        }
+
+        if self.core.network.roles.push_notifications && !http_auth_accounts.is_empty() {
+            let account_ids = std::mem::take(&mut http_auth_accounts.0);
+            let push_tx = self.inner.ipc.push_tx.clone();
+            tokio::spawn(async move {
+                if push_tx
+                    .send(PushEvent::AccessChanged { account_ids })
+                    .await
+                    .is_err()
+                {
+                    trc::event!(
+                        Server(trc::ServerEvent::ThreadError),
+                        Details = "Error sending push access change.",
+                        CausedBy = trc::location!()
+                    );
+                }
             });
         }
 
@@ -812,22 +961,20 @@ fn password_secret(credentials: &List<Credential>) -> Option<&str> {
     })
 }
 
+fn passkey_ids(credentials: &List<Credential>) -> impl Iterator<Item = Id> + '_ {
+    credentials
+        .iter()
+        .filter_map(|credential| match credential {
+            Credential::Passkey(passkey) => Some(passkey.credential_id),
+            _ => None,
+        })
+}
+
+fn is_passkey_removed(current: &List<Credential>, new: &List<Credential>) -> bool {
+    passkey_ids(current).any(|id| !passkey_ids(new).any(|new_id| new_id == id))
+}
+
 #[cfg(all(test, stalwart_tests))]
 #[rustfmt::skip]
 #[path = "../../../../../stalwart-tests/unit/common/src/cache/invalidate/tests.rs"]
 mod tests;
-
-fn passkey_ids(credentials: &List<Credential>) -> Vec<(&str, &str)> {
-    let mut ids = credentials
-        .iter()
-        .filter_map(|c| {
-            if let Credential::Passkey(c) = c {
-                Some((c.rp_id.as_str(), c.credential_key.as_str()))
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    ids.sort_unstable();
-    ids
-}

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -310,7 +310,7 @@ fn write_sanitized(out: &mut String, text: &str) {
 
 #[inline(always)]
 fn sanitize_text_to_buf(out: &mut String, text: &str) {
-    out.reserve_exact(text.len());
+    out.reserve(text.len());
     write_sanitized(out, text);
 }
 

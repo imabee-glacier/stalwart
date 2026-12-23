@@ -132,7 +132,8 @@ function buildSearchIndex(
         const display = displayNameFor(viewName);
 
         for (const formSection of form.sections) {
-            if (formSection.title && !formSection.createOnly) {
+            if (formSection.createOnly) continue;
+            if (formSection.title) {
                 entries.push({
                     text: formSection.title,
                     type: 'form',

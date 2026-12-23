@@ -1,12 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
  */
 
-pub mod spam;
-pub use spam::*;
 pub mod anthropic;
 pub mod config;
 pub mod error;
@@ -430,18 +428,4 @@ pub(crate) fn lenient_json(text: &str) -> Option<(usize, &str)> {
     let start = answer_start + memchr::memchr(b'{', answer)?;
     let end = answer_start + memchr::memrchr(b'}', answer)?;
     text.get(start..=end).map(|json| (start, json))
-}
-
-impl crate::Core {
-    pub fn ai_model(&self, name: &str) -> Option<&Arc<AiModel>> {
-        if name.is_empty() && self.ai_models.len() == 1 {
-            self.ai_models.first()
-        } else {
-            self.ai_models.iter().find(|model| &*model.name == name)
-        }
-    }
-
-    pub fn ai_model_by_id(&self, id: u64) -> Option<&Arc<AiModel>> {
-        self.ai_models.iter().find(|model| model.id == id)
-    }
 }

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -22,9 +22,9 @@ use smtp_proto::{IntoString, request::parser::Rfc5321Parser};
 use std::{borrow::Cow, time::Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
 use trc::MilterEvent;
-use utils::DomainPart;
 
-enum Rejection {
+enum Interrupt {
+    Accept,
     Action(Action),
     Error(Error),
 }
@@ -56,6 +56,14 @@ impl<T: SessionStream> Session<T> {
 
             let time = Instant::now();
             match self.connect_and_run(milter, message).await {
+                Err(Interrupt::Accept) => {
+                    trc::event!(
+                        Milter(MilterEvent::ActionAccept),
+                        SpanId = self.data.session_id,
+                        Name = milter.id.to_compact_string(),
+                        Elapsed = time.elapsed(),
+                    );
+                }
                 Ok(new_modifications) => {
                     trc::event!(
                         Milter(MilterEvent::ActionAccept),
@@ -79,7 +87,7 @@ impl<T: SessionStream> Session<T> {
                         modifications = new_modifications;
                     }
                 }
-                Err(Rejection::Action(action)) => {
+                Err(Interrupt::Action(action)) => {
                     trc::event!(
                         Milter(match &action {
                             Action::Discard => MilterEvent::ActionDiscard,
@@ -120,7 +128,7 @@ impl<T: SessionStream> Session<T> {
                         Action::Accept | Action::Continue => unreachable!(),
                     });
                 }
-                Err(Rejection::Error(err)) => {
+                Err(Interrupt::Error(err)) => {
                     let (code, details) = match err {
                         Error::Io(details) => (
                             MilterEvent::IoError,
@@ -163,7 +171,7 @@ impl<T: SessionStream> Session<T> {
         &self,
         milter: &Milter,
         message: Option<&AuthenticatedMessage<'_>>,
-    ) -> Result<Vec<Modification>, Rejection> {
+    ) -> Result<Vec<Modification>, Interrupt> {
         // Build client
         let client = MilterClient::connect(milter, self.data.session_id).await?;
         if !milter.tls {
@@ -190,7 +198,19 @@ impl<T: SessionStream> Session<T> {
         &self,
         mut client: MilterClient<S>,
         message: Option<&AuthenticatedMessage<'_>>,
-    ) -> Result<Vec<Modification>, Rejection> {
+    ) -> Result<Vec<Modification>, Interrupt> {
+        let result = self.run_stages(&mut client, message).await;
+        if !matches!(result, Err(Interrupt::Error(_))) {
+            let _ = client.quit().await;
+        }
+        result
+    }
+
+    async fn run_stages<S: AsyncRead + AsyncWrite + Unpin>(
+        &self,
+        client: &mut MilterClient<S>,
+        message: Option<&AuthenticatedMessage<'_>>,
+    ) -> Result<Vec<Modification>, Interrupt> {
         // Option negotiation
         client.init().await?;
 
@@ -274,17 +294,11 @@ impl<T: SessionStream> Session<T> {
 
             // Message body
             let (action, modifications) = client.body(message.raw_body()).await?;
-            action.assert_continue()?;
-
-            // Quit
-            let _ = client.quit().await;
-
-            // Return modifications
-            Ok(modifications)
+            match action {
+                Action::Accept | Action::Continue => Ok(modifications),
+                action => Err(Interrupt::Action(action)),
+            }
         } else {
-            // Quit
-            let _ = client.quit().await;
-
             Ok(Vec::new())
         }
     }
@@ -297,8 +311,14 @@ impl SessionData {
         message: &AuthenticatedMessage<'_>,
     ) -> Option<Vec<u8>> {
         let mut body = Vec::new();
-        let mut header_changes = Vec::new();
-        let mut needs_rewrite = false;
+        let mut headers = None;
+        let original_headers = || {
+            message
+                .headers()
+                .iter()
+                .map(|(name, value)| (Cow::Borrowed(*name), Cow::Borrowed(*value)))
+                .collect::<Vec<_>>()
+        };
 
         for modification in modifications {
             match modification {
@@ -306,13 +326,7 @@ impl SessionData {
                     // Change sender
                     let sender = strip_brackets(&sender);
                     let address_lcase = sender.to_lowercase();
-                    let mut mail_from = SessionAddress {
-                        domain: address_lcase.domain_part().into(),
-                        address_lcase,
-                        address: sender,
-                        flags: 0,
-                        dsn_info: None,
-                    };
+                    let mut mail_from = SessionAddress::with_lcase(sender, address_lcase);
                     if !args.is_empty() {
                         args.push('\n');
                         match Rfc5321Parser::new(&mut args.as_bytes().iter())
@@ -342,13 +356,7 @@ impl SessionData {
                     let recipient = strip_brackets(&recipient);
                     if recipient.contains('@') {
                         let address_lcase = recipient.to_lowercase();
-                        let mut rcpt = SessionAddress {
-                            domain: address_lcase.domain_part().into(),
-                            address_lcase,
-                            address: recipient,
-                            flags: 0,
-                            dsn_info: None,
-                        };
+                        let mut rcpt = SessionAddress::with_lcase(recipient, address_lcase);
                         if !args.is_empty() {
                             args.push('\n');
                             match Rfc5321Parser::new(&mut args.as_bytes().iter())
@@ -386,33 +394,64 @@ impl SessionData {
                     }
                 }
                 Modification::AddHeader { name, value } => {
-                    header_changes.push((0, name, value, false));
+                    headers.get_or_insert_with(original_headers).push((
+                        Cow::Owned(name.into_bytes()),
+                        Cow::Owned(milter_header_value(&value)),
+                    ));
                 }
                 Modification::InsertHeader { index, name, value } => {
-                    header_changes.push((index, name, value, false));
-                    needs_rewrite = true;
+                    let headers = headers.get_or_insert_with(original_headers);
+                    let pos = usize::try_from(index)
+                        .unwrap_or(usize::MAX)
+                        .min(headers.len());
+                    headers.insert(
+                        pos,
+                        (
+                            Cow::Owned(name.into_bytes()),
+                            Cow::Owned(milter_header_value(&value)),
+                        ),
+                    );
                 }
                 Modification::ChangeHeader { index, name, value } => {
-                    if value.is_empty()
-                        || message
-                            .headers()
-                            .iter()
-                            .any(|(n, _)| n.eq_ignore_ascii_case(name.as_bytes()))
-                    {
-                        header_changes.push((index, name, value, true));
-                        needs_rewrite = true;
-                    } else {
-                        header_changes.push((0, name, value, false));
+                    let headers = headers.get_or_insert_with(original_headers);
+                    let occurrence = usize::try_from(index).unwrap_or(usize::MAX).max(1);
+                    let pos = headers
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (header, _))| header.eq_ignore_ascii_case(name.as_bytes()))
+                        .nth(occurrence - 1)
+                        .map(|(pos, _)| pos);
+                    match pos {
+                        Some(pos) if value.is_empty() => {
+                            headers.remove(pos);
+                        }
+                        Some(pos) => {
+                            if let Some((_, header_value)) = headers.get_mut(pos) {
+                                *header_value = Cow::Owned(milter_header_value(&value));
+                            }
+                        }
+                        None if !value.is_empty() => {
+                            headers.push((
+                                Cow::Owned(name.into_bytes()),
+                                Cow::Owned(milter_header_value(&value)),
+                            ));
+                        }
+                        None => {}
                     }
                 }
                 Modification::Quarantine { reason } => {
-                    header_changes.push((0, "X-Quarantine".into(), reason, false));
+                    headers.get_or_insert_with(original_headers).insert(
+                        0,
+                        (
+                            Cow::Borrowed(b"X-Quarantine"),
+                            Cow::Owned(milter_header_value(reason.as_bytes())),
+                        ),
+                    );
                 }
             }
         }
 
-        // If there are no header changes return
-        if header_changes.is_empty() {
+        let Some(headers) = headers else {
             return if !body.is_empty() {
                 let mut new_message = Vec::with_capacity(body.len() + message.raw_headers().len());
                 new_message.extend_from_slice(message.raw_headers());
@@ -421,123 +460,74 @@ impl SessionData {
             } else {
                 None
             };
-        }
+        };
 
         let new_body = if !body.is_empty() {
             &body[..]
         } else {
             message.raw_body()
         };
-
-        if needs_rewrite {
-            let mut headers = message
-                .headers()
-                .iter()
-                .map(|(h, v)| (Cow::from(*h), Cow::from(*v)))
-                .collect::<Vec<_>>();
-
-            // Perform changes
-            for (index, header_name, header_value, is_change) in header_changes {
-                if is_change {
-                    let mut header_count = 0;
-                    for (pos, (name, value)) in headers.iter_mut().enumerate() {
-                        if name.eq_ignore_ascii_case(header_name.as_bytes()) {
-                            header_count += 1;
-                            if header_count == index {
-                                if !header_value.is_empty() {
-                                    *value = Cow::from(header_value.as_bytes().to_vec());
-                                } else {
-                                    headers.remove(pos);
-                                }
-                                break;
-                            }
-                        }
-                    }
-                } else {
-                    let mut header_pos = 0;
-                    if index > 0 {
-                        let mut header_count = 0;
-                        for (pos, (name, _)) in headers.iter().enumerate() {
-                            if name.eq_ignore_ascii_case(header_name.as_bytes()) {
-                                header_pos = pos;
-                                header_count += 1;
-                                if header_count == index {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-
-                    headers.insert(
-                        header_pos,
-                        (
-                            Cow::from(header_name.as_bytes().to_vec()),
-                            Cow::from(header_value.as_bytes().to_vec()),
-                        ),
-                    );
-                }
+        let mut new_message = Vec::with_capacity(
+            new_body.len()
+                + headers
+                    .iter()
+                    .map(|(name, value)| name.len() + value.len() + 3)
+                    .sum::<usize>()
+                + 2,
+        );
+        for (name, value) in headers {
+            new_message.extend_from_slice(&name);
+            new_message.push(b':');
+            new_message.extend_from_slice(&value);
+            if !value.ends_with(b"\n") {
+                new_message.extend_from_slice(b"\r\n");
             }
-
-            // Write new headers
-            let mut new_message = Vec::with_capacity(
-                new_body.len()
-                    + message.raw_headers().len()
-                    + headers
-                        .iter()
-                        .map(|(h, v)| h.len() + v.len() + 4)
-                        .sum::<usize>(),
-            );
-            for (header, value) in headers {
-                new_message.extend_from_slice(header.as_ref());
-                if value.first().is_some_and(|c| c.is_ascii_whitespace()) {
-                    new_message.extend_from_slice(b":");
-                } else {
-                    new_message.extend_from_slice(b": ");
-                }
-                new_message.extend_from_slice(value.as_ref());
-                if value.last().is_none_or(|c| *c != b'\n') {
-                    new_message.extend_from_slice(b"\r\n");
-                }
-            }
-            new_message.extend_from_slice(b"\r\n");
-            new_message.extend(new_body);
-            Some(new_message)
-        } else {
-            let mut new_message = Vec::with_capacity(
-                new_body.len()
-                    + message.raw_headers().len()
-                    + header_changes
-                        .iter()
-                        .map(|(_, h, v, _)| h.len() + v.len() + 4)
-                        .sum::<usize>(),
-            );
-            for (_, header, value, _) in header_changes {
-                new_message.extend_from_slice(header.as_bytes());
-                new_message.extend_from_slice(b": ");
-                new_message.extend_from_slice(value.as_bytes());
-                if !value.ends_with('\n') {
-                    new_message.extend_from_slice(b"\r\n");
-                }
-            }
-            new_message.extend_from_slice(message.raw_headers());
-            new_message.extend(new_body);
-            Some(new_message)
         }
+        new_message.extend_from_slice(b"\r\n");
+        new_message.extend_from_slice(new_body);
+        Some(new_message)
     }
+}
+
+fn milter_header_value(value: &[u8]) -> Vec<u8> {
+    let mut value = value;
+    while let [rest @ .., b'\r' | b'\n'] = value {
+        value = rest;
+    }
+    let mut out = Vec::with_capacity(value.len() + 4);
+    if !matches!(value.first(), Some(b' ' | b'\t')) {
+        out.push(b' ');
+    }
+    let mut lines = value
+        .split(|byte| *byte == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
+    if let Some(first) = lines.next() {
+        out.extend_from_slice(first);
+    }
+    for line in lines.filter(|line| !line.is_empty()) {
+        out.extend_from_slice(b"\r\n");
+        if !matches!(line.first(), Some(b' ' | b'\t')) {
+            out.push(b'\t');
+        }
+        out.extend_from_slice(line);
+    }
+    out.extend_from_slice(b"\r\n");
+    out
 }
 
 impl Action {
-    fn assert_continue(self) -> Result<(), Rejection> {
+    fn assert_continue(self) -> Result<(), Interrupt> {
         match self {
-            Action::Continue | Action::Accept => Ok(()),
-            action => Err(Rejection::Action(action)),
+            Action::Continue => Ok(()),
+            Action::Accept => Err(Interrupt::Accept),
+            action => Err(Interrupt::Action(action)),
         }
     }
 }
 
-impl From<Error> for Rejection {
+impl From<Error> for Interrupt {
     fn from(err: Error) -> Self {
-        Rejection::Error(err)
+        Interrupt::Error(err)
     }
 }
 

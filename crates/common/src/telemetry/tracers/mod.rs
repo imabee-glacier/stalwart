@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -11,9 +11,8 @@ pub mod otel;
 pub mod stdout;
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 pub mod store;
 
 use registry::{
@@ -24,7 +23,6 @@ use registry::{
     },
     types::{datetime::UTCDateTime, ipaddr::IpAddr, list::List},
 };
-
 use trc::{Event, EventDetails, Value};
 
 pub trait TraceEvents {

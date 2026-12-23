@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -40,7 +40,7 @@ pub(crate) enum CounterKey {
     },
     Queue(QueueCounter),
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Tenant(u32),
     // SPDX-SnippetEnd
@@ -73,7 +73,7 @@ impl CounterKey {
                 return Some(CounterKey::Queue(QueueCounter::Size(*key)));
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             ValueClass::TenantQuota(tenant_id) => return Some(CounterKey::Tenant(*tenant_id)),
             // SPDX-SnippetEnd
@@ -98,7 +98,7 @@ impl CounterKey {
             } => (counter.into(), account_id),
             CounterKey::Queue(counter) => (counter.into(), 0),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             CounterKey::Tenant(tenant_id) => (ValueClass::TenantQuota(tenant_id), 0),
             // SPDX-SnippetEnd
@@ -131,7 +131,7 @@ impl CounterKey {
                 (CounterKind::QueueQuotaSize.byte(), 0, 0, key)
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             CounterKey::Tenant(tenant_id) => (
                 CounterKind::TenantQuota.byte(),

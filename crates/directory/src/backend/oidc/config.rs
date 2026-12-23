@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -24,11 +24,15 @@ use reqwest::{
     header::{CONTENT_TYPE, HeaderMap},
 };
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use trc::AuthEvent;
+use utils::outbound::OutboundTarget;
 use utils::{
     http::http_client_builder,
-    outbound::{OutboundClient, OutboundPolicy, Redirects},
+    outbound::{OutboundClient, Redirects, TrustedDestinations},
 };
 
 const DISCOVERY_RETRY_FOR: Duration = Duration::from_secs(30);
@@ -54,7 +58,10 @@ struct WebDiscoveryDocument<'x> {
 }
 
 impl OpenIdDirectory {
-    pub async fn open(config: structs::OidcDirectory) -> Result<Directory, String> {
+    pub async fn open(
+        config: structs::OidcDirectory,
+        trusted: &Arc<TrustedDestinations>,
+    ) -> Result<Directory, String> {
         let opaque_validation = match config.opaque_token_validation {
             OidcOpaqueTokenValidation::None => OpaqueValidation::Reject,
             OidcOpaqueTokenValidation::UserInfo => OpaqueValidation::UserInfo,
@@ -64,14 +71,12 @@ impl OpenIdDirectory {
         };
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
-        let outbound_policy = if config.trusted_provider {
-            OutboundPolicy::Trusted
-        } else {
-            OutboundPolicy::for_tenant(config.member_tenant_id)
-        };
+        let outbound = trusted.tenant_access(
+            config.member_tenant_id.is_some(),
+            OutboundTarget::Url(&config.issuer_url),
+        );
         // SPDX-SnippetEnd
 
         if matches!(opaque_validation, OpaqueValidation::UserInfo)
@@ -91,7 +96,7 @@ impl OpenIdDirectory {
             claim_groups: config.claim_groups,
             username_domain: config.username_domain,
             allow_invalid_certs: config.allow_invalid_certs,
-            outbound_policy,
+            outbound,
             accepted_audiences: config
                 .accepted_audiences
                 .into_iter()
@@ -113,7 +118,7 @@ impl OpenIdDirectory {
             http_client_builder(config.allow_invalid_certs)
                 .user_agent("Stalwart/1.0")
                 .timeout(HTTP_TIMEOUT),
-            config.outbound_policy,
+            config.outbound.clone(),
             Redirects::None,
         );
 
@@ -241,9 +246,10 @@ impl OpenIdDirectory {
 
         let keys = fetch_jwks(http, &document.jwks_uri, &issuers).await?;
 
+        let required_scopes = required_scopes(config, &document);
         let web_document = serde_json::to_vec(&WebDiscoveryDocument {
             document: &document,
-            stalwart_required_scopes: &required_scopes(config, &document),
+            stalwart_required_scopes: &required_scopes,
         })
         .map_err(|err| OidcError::Provider(format!("Failed to serialize metadata: {err}")))?
         .into();
@@ -254,6 +260,7 @@ impl OpenIdDirectory {
                 metadata_url: url,
                 conformance,
                 web_document,
+                required_scope: required_scopes.join(" ").into_boxed_str(),
             },
             issuers.into_boxed_slice(),
             keys,

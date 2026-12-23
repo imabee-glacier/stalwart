@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -16,6 +16,7 @@ use crate::{
     },
 };
 use jmap_tools::{Key, Map, Value};
+use smallvec::smallvec;
 use std::borrow::Cow;
 
 #[allow(clippy::wrong_self_convention)]
@@ -103,6 +104,39 @@ impl EntryState {
         );
     }
 
+    pub(super) fn take_text_value_type(&mut self) -> bool {
+        let len = self.entry.params.len();
+        self.entry.params.retain(|param| {
+            param.name != VCardParameterName::Value
+                || !param.value.as_value_type().is_some_and(|value_type| {
+                    value_type.is_iana_and(|v| *v == &VCardValueType::Text)
+                })
+        });
+        self.entry.params.len() != len
+    }
+
+    pub(super) fn move_username_to_value(&mut self) -> bool {
+        if !self
+            .entry
+            .values
+            .iter()
+            .all(|value| matches!(value, VCardValue::Text(text) if text.is_empty()))
+        {
+            return false;
+        }
+        let Some(position) = self
+            .entry
+            .params
+            .iter()
+            .position(|param| param.name == VCardParameterName::Username)
+        else {
+            return false;
+        };
+        let param = self.entry.params.remove(position);
+        self.entry.values = smallvec![VCardValue::Text(param.value.into_text().into_owned())];
+        true
+    }
+
     pub(super) fn set_map_name(&mut self) {
         self.map_name = true;
     }
@@ -127,6 +161,14 @@ impl EntryState {
                 self.entry.values.extend(values);
                 None
             }
+        }
+    }
+
+    pub(super) fn component(&self, position: u32, value: u32) -> Option<&str> {
+        match self.entry.values.get(position as usize)? {
+            VCardValue::Text(text) if value == 0 => Some(text.as_str()),
+            VCardValue::Component(values) => values.get(value as usize).map(String::as_str),
+            _ => None,
         }
     }
 

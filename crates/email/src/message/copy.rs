@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -9,6 +9,7 @@ use crate::message::{
     index::extractors::VisitText,
     ingest::ThreadInfo,
     ingest_metadata::IngestMetadata,
+    is_valid_date,
     messagedata::{MessageData, PendingMessageData},
     metadata::{HeaderId, MetadataRow},
     sortkeys::MessageSortKeys,
@@ -19,9 +20,8 @@ use common::{
     storage::{index::ObjectIndexBuilder, metadata::PrivateMetadataCommit},
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use common::storage::quota::DiskQuotaBudget;
 // SPDX-SnippetEnd
 use mail_parser::HeaderForm;
@@ -65,7 +65,7 @@ pub trait EmailCopy: Sync + Send {
         source: CopySource,
         to_account: &AccountCache,
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         tenant_budget: &mut DiskQuotaBudget,
         // SPDX-SnippetEnd
@@ -84,7 +84,7 @@ impl EmailCopy for Server {
         source: CopySource,
         to_account: &AccountCache,
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         tenant_budget: &mut DiskQuotaBudget,
         // SPDX-SnippetEnd
@@ -107,9 +107,8 @@ impl EmailCopy for Server {
 
         let size = u32::try_from(metadata.size()).unwrap_or(u32::MAX);
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let quota_size = u64::from(size)
             + containers
                 .as_deref()
@@ -139,7 +138,10 @@ impl EmailCopy for Server {
         }
         let envelope = metadata.root().envelope();
         let subject = metadata.thread_subject_with(root_headers, &headers);
-        let sent_at = envelope.datetime().map(|date| date.to_timestamp());
+        let sent_at = envelope
+            .datetime()
+            .filter(is_valid_date)
+            .map(|date| date.to_timestamp());
 
         message_ids.sort_unstable();
         message_ids.dedup();
@@ -155,10 +157,9 @@ impl EmailCopy for Server {
         }
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         // Check quota
-
         if let Err(event) = tenant_budget.try_reserve(quota_size) {
             trc::error!(
                 event
@@ -203,9 +204,8 @@ impl EmailCopy for Server {
 
         // Determine thread id
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = to_account.tenant_id();
         // SPDX-SnippetEnd
         let thread_slot = if thread_result.thread_id.is_none() {
@@ -246,9 +246,8 @@ impl EmailCopy for Server {
 
         let index_builder = ObjectIndexBuilder::<(), _>::new();
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let index_builder = index_builder.with_tenant_id(tenant_id);
         // SPDX-SnippetEnd
         batch
@@ -272,7 +271,7 @@ impl EmailCopy for Server {
                     &mut batch,
                     to_account_id,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     tenant_id,
                     // SPDX-SnippetEnd
@@ -305,9 +304,8 @@ impl EmailCopy for Server {
             Ok(assigned_ids) => assigned_ids,
             Err(err) if err.matches(trc::EventType::Limit(trc::LimitEvent::Quota)) => {
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 tenant_budget.release(quota_size);
                 // SPDX-SnippetEnd
                 trc::error!(err.account_id(to_account_id).span_id(session_id));

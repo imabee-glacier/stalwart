@@ -1,67 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use registry::{
-    pickle::{Pickle, PickledStream, begin_block, end_block},
-    schema::structs::{Branding, SecretKeyOptional, SecretKeyValue},
-    types::ObjectImpl,
+    pickle::{Pickle, PickledStream},
+    schema::{enums::Permission, prelude::ObjectType, structs::Branding},
+    types::{EnumImpl, ObjectImpl},
 };
 
 #[test]
-fn legacy_activation_records_preserve_branding_and_discard_credentials() {
-    let mut bytes = vec![0];
-    let block = begin_block(&mut bytes, 3, 1, 1);
-    for secret in ["old-api-key", "expired-license-key"] {
-        SecretKeyOptional::Value(SecretKeyValue {
-            secret: secret.into(),
-        })
-        .pickle(&mut bytes);
-    }
-    "https://example.org/logo.png"
-        .to_string()
-        .pickle(&mut bytes);
-    end_block(&mut bytes, block);
-
-    let branding = Branding::unpickle(&mut PickledStream::new(&bytes).unwrap()).unwrap();
-    assert_eq!(
-        branding.logo.as_deref(),
-        Some("https://example.org/logo.png")
-    );
+fn full_branding_round_trips_without_activation_fields() {
+    let branding = Branding {
+        display_name: Some("Glacier Mail".into()),
+        logo: Some("https://example.org/logo.png".into()),
+        hide_powered_by: Some(true),
+        ..Default::default()
+    };
     let json = serde_json::to_value(&branding).unwrap();
-    assert_eq!(json.as_object().unwrap().len(), 1);
     assert!(json.get("apiKey").is_none());
     assert!(json.get("licenseKey").is_none());
+    assert_eq!(json["displayName"], "Glacier Mail");
+    assert_eq!(json["logo"], "https://example.org/logo.png");
 
-    let mut rewritten = vec![Branding::VERSION];
-    branding.pickle(&mut rewritten);
-    let mut stream = PickledStream::new(&rewritten).unwrap();
-    assert_eq!(stream.version(), 1);
-    let block = stream.open_block().unwrap();
-    assert!(block.has(0));
-    assert!(
-        !block.has(1),
-        "new records must not contain credential slots"
-    );
-    assert!(
-        !rewritten
-            .windows(b"old-api-key".len())
-            .any(|s| s == b"old-api-key")
-    );
-    assert!(
-        !rewritten
-            .windows(b"expired-license-key".len())
-            .any(|s| s == b"expired-license-key")
-    );
-    assert_eq!(
-        Branding::unpickle(&mut PickledStream::new(&rewritten).unwrap()).unwrap(),
-        branding
-    );
-}
-
-#[test]
-fn fresh_branding_needs_no_activation() {
-    let branding = Branding::default();
-    let mut bytes = vec![Branding::VERSION];
-    branding.pickle(&mut bytes);
+    let bytes = branding.to_pickled_vec();
     assert_eq!(
         Branding::unpickle(&mut PickledStream::new(&bytes).unwrap()).unwrap(),
         branding
@@ -69,14 +28,24 @@ fn fresh_branding_needs_no_activation() {
 }
 
 #[test]
-fn branding_keeps_existing_storage_and_permission_ids() {
-    use registry::{schema::prelude::ObjectType, types::EnumImpl};
-    assert_eq!(ObjectType::from_id(40), Some(ObjectType::Branding));
+fn enterprise_object_and_permissions_are_retired_while_branding_is_active() {
+    assert!(ObjectType::parse("Enterprise").is_none());
+    assert!(ObjectType::from_id(40).is_none());
+    assert_eq!(ObjectType::parse("Branding"), Some(ObjectType::Branding));
     assert_eq!(ObjectType::Branding.as_str(), "Branding");
-    use registry::schema::enums::Permission;
-    assert_eq!(Permission::from_id(363), Some(Permission::SysBrandingGet));
+
+    assert!(Permission::parse("sysEnterpriseGet").is_none());
+    assert!(Permission::parse("sysEnterpriseUpdate").is_none());
+    assert!(Permission::from_id(363).unwrap().is_retired());
+    assert!(Permission::from_id(364).unwrap().is_retired());
     assert_eq!(
-        Permission::from_id(364),
+        Permission::parse("sysBrandingGet"),
+        Some(Permission::SysBrandingGet)
+    );
+    assert_eq!(
+        Permission::parse("sysBrandingUpdate"),
         Some(Permission::SysBrandingUpdate)
     );
+    assert!(!Permission::SysBrandingGet.is_retired());
+    assert!(!Permission::SysBrandingUpdate.is_retired());
 }

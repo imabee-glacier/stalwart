@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -18,8 +18,9 @@ pub mod index;
 pub mod manager;
 pub mod reindex;
 
-const LOCK_EXPIRY: u64 = 10 * 60;
+pub(crate) const LOCK_EXPIRY: u64 = 10 * 60;
 const LOCK_MARGIN: Duration = Duration::from_secs(60);
+const PARTITION_SLICE: Duration = Duration::from_secs(60);
 const FULL_SCAN_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const MIN_SCAN_INTERVAL: Duration = Duration::from_millis(100);
 const BULK_LINGER: Duration = Duration::from_millis(50);
@@ -28,9 +29,8 @@ const ITEM_OVERSCAN: usize = 4;
 const MAX_DELETE_CLAUSES: usize = 256;
 const MAX_FLUSH_TEXT_BYTES: usize = 128 * 1024 * 1024;
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 const REINDEX_CHUNK_SIZE: usize = 10000;
 // SPDX-SnippetEnd
 const REINDEX_QUEUE_RATE: u64 = 10_000;
@@ -69,6 +69,7 @@ pub(crate) struct Deletion {
 #[derive(Debug)]
 pub(crate) enum PartitionOutcome {
     Completed,
+    Yielded,
     Locked,
     Incomplete,
     Failed(PartitionFailure),

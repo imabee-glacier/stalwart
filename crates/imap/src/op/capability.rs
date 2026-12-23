@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -46,13 +46,20 @@ impl<T: SessionStream> Session<T> {
     }
 
     pub fn capabilities(&self) -> Vec<Capability> {
+        let is_authenticated = self.state.is_authenticated();
         let mut capabilities = Capability::all_capabilities(
-            self.state.is_authenticated(),
-            !self.is_tls && self.instance.acceptor.is_tls(),
+            is_authenticated,
+            !is_authenticated
+                && !self.is_tls
+                && !self.stream_rx.is_active()
+                && self.instance.acceptor.is_tls(),
             auth_capability(&self.server, self.is_tls),
             self.server.core.imap.max_messages_per_command,
             self.server.core.imap.max_messages_per_save,
         );
+        if is_authenticated && self.server.core.imap.compression_level.is_some() {
+            capabilities.push(Capability::CompressDeflate);
+        }
         if let State::Authenticated { data } | State::Selected { data, .. } = &self.state
             && data
                 .access_token
@@ -82,7 +89,7 @@ impl<T: SessionStream> Session<T> {
                 .with_tag(arguments.tag)
                 .serialize(
                     concat!(
-                        "* ID (\"name\" \"Stalwart\" \"version\" \"1.0.0\" \"vendor\" \"Stalwart Labs LLC\" ",
+                        "* ID (\"name\" \"Stalwart\" \"version\" \"1.0.0\" \"vendor\" \"Stalwart Labs\" ",
                         "\"support-url\" \"https://stalw.art\")\r\n"
                     )
                     .as_bytes()

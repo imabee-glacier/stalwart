@@ -6,6 +6,8 @@
 
 import { create } from 'zustand';
 
+export const DEFAULT_LOCALE = 'en-US';
+
 export interface AccountState {
     permissions: string[];
     locale: string;
@@ -17,7 +19,7 @@ export interface AccountState {
 
 export const useAccountStore = create<AccountState>()((set, get) => ({
     permissions: [],
-    locale: 'en',
+    locale: DEFAULT_LOCALE,
 
     setAccountInfo: (permissions, locale) => {
         set({ permissions, locale });

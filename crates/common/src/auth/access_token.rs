@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -10,9 +10,13 @@ use crate::{
     auth::{
         AccessScope, AccessTo, AccessTokenInner, AccountCache, ChangedBy, Permissions,
         RECOVERY_ADMIN_ID, TokenScope,
-        oauth::scope::{OAuthScopes, scope_data_types},
+        oauth::{
+            scope::{OAuthScopes, scope_data_types},
+            token::assert_credential_version,
+        },
         permissions::{BuildPermissions, PermissionsListBuilder},
     },
+    cache::http_auth::{GrantRevocations, RevocationEpoch},
     network::limiter::{AccountLimit, AccountLimits, AccountRate, LimiterResult, RateCounter},
 };
 use ahash::AHasher;
@@ -20,7 +24,7 @@ use compact_str::format_compact;
 use registry::{
     schema::{
         enums::Permission,
-        structs::{self, Account, Roles, UserRoles},
+        structs::{self, Account, GroupAccount, ResourceAccount, Roles, UserRoles},
     },
     types::{EnumImpl, ipmask::IpAddrOrMask},
 };
@@ -53,36 +57,11 @@ impl Server {
         match account {
             Account::User(account) => {
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 let tenant_id = account.member_tenant_id.map(|t| t.id() as u32);
                 // SPDX-SnippetEnd
-                let role_ids = match &account.roles {
-                    UserRoles::User => self.core.network.security.default_role_ids_user.as_slice(),
-                    // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-                    // SPDX-License-Identifier: AGPL-3.0-only
-                    UserRoles::Admin if tenant_id.is_some() => self
-                        .core
-                        .network
-                        .security
-                        .default_role_ids_tenant
-                        .as_slice(),
-                    // SPDX-SnippetEnd
-                    UserRoles::Admin => {
-                        self.core.network.security.default_role_ids_admin.as_slice()
-                    }
-                    UserRoles::Custom(custom_roles) => custom_roles.role_ids.as_slice(),
-                };
-                // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-                // SPDX-License-Identifier: AGPL-3.0-only
-
-                let permissions = self
-                    .effective_permissions(&account.permissions, role_ids, tenant_id)
-                    .await?;
-                // SPDX-SnippetEnd
+                let permissions = self.user_account_permissions(&account).await?;
 
                 let member_of = account
                     .member_group_ids
@@ -99,11 +78,10 @@ impl Server {
                 let mut credential_version = 0;
                 let mut credential_scopes = Vec::with_capacity(account.credentials.len());
 
-                credential_scopes.push(AccessScope::new(permissions.finalize(), u32::MAX));
+                credential_scopes.push(AccessScope::new(permissions, u32::MAX));
 
                 for credential in account.credentials {
                     match credential {
-                        structs::Credential::Passkey(_) => {}
                         structs::Credential::Password(credential) => {
                             credential_version = xxh3::xxh3_64(credential.secret.as_bytes()).max(1);
 
@@ -155,19 +133,8 @@ impl Server {
                                 })
                             }
                         }
+                        structs::Credential::Passkey(_) => {}
                     }
-                }
-
-                if account.credential_revision != 0 {
-                    let mut epoch = [0u8; 16];
-                    epoch[..8].copy_from_slice(&credential_version.to_le_bytes());
-                    epoch[8..].copy_from_slice(&account.credential_revision.to_le_bytes());
-                    credential_version = u64::from_le_bytes(
-                        store::blake3::hash(&epoch).as_bytes()[..8]
-                            .try_into()
-                            .unwrap(),
-                    )
-                    .max(1);
                 }
 
                 Ok(AccessTokenInner {
@@ -178,7 +145,7 @@ impl Server {
                     credential_version,
                     account_id,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     tenant_id,
                     // SPDX-SnippetEnd
@@ -191,19 +158,35 @@ impl Server {
                 }
                 .update_size())
             }
-            Account::Group(account) => {
-                let role_ids = account
-                    .roles
+            Account::Group(GroupAccount {
+                roles,
+                permissions,
+                // SPDX-SnippetBegin
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                // SPDX-License-Identifier: AGPL-3.0-only
+                member_tenant_id,
+                // SPDX-SnippetEnd
+                ..
+            })
+            | Account::Resource(ResourceAccount {
+                roles,
+                permissions,
+                // SPDX-SnippetBegin
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                // SPDX-License-Identifier: AGPL-3.0-only
+                member_tenant_id,
+                // SPDX-SnippetEnd
+                ..
+            }) => {
+                let role_ids = roles
                     .role_ids()
                     .unwrap_or(self.core.network.security.default_role_ids_group.as_slice());
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
-                let tenant_id = account.member_tenant_id.map(|t| t.id() as u32);
-
+                let tenant_id = member_tenant_id.map(|t| t.id() as u32);
                 let permissions = self
-                    .effective_permissions(&account.permissions, role_ids, tenant_id)
+                    .effective_permissions(&permissions, role_ids, tenant_id)
                     .await?;
                 // SPDX-SnippetEnd
 
@@ -215,7 +198,7 @@ impl Server {
                     credential_version: 0,
                     account_id,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     tenant_id,
                     // SPDX-SnippetEnd
@@ -299,6 +282,17 @@ impl Server {
         });
 
         Ok(items)
+    }
+
+    pub fn is_access_token_current(&self, access_token: &AccessToken) -> bool {
+        !access_token.is_grant_revocation_pending(&self.inner.cache.grant_revocations)
+            && !access_token.has_expired()
+            && self
+                .inner
+                .cache
+                .access_tokens
+                .get(&access_token.account_id())
+                .is_some_and(|inner| access_token.is_built_from(&inner))
     }
 
     pub async fn access_token(&self, account_id: u32) -> trc::Result<Arc<AccessTokenInner>> {
@@ -420,6 +414,7 @@ impl AccessToken {
             scope_idx: 0,
             inner,
             token_scope: None,
+            revocation_epoch: RevocationEpoch::default(),
         }
         .assert_is_valid(remote_ip)
     }
@@ -429,6 +424,7 @@ impl AccessToken {
             scope_idx: 0,
             inner,
             token_scope: None,
+            revocation_epoch: RevocationEpoch::default(),
         }
     }
 
@@ -452,6 +448,7 @@ impl AccessToken {
                 scope_idx,
                 inner,
                 token_scope: None,
+                revocation_epoch: RevocationEpoch::default(),
             })
             .and_then(|token| token.assert_is_valid(remote_ip))
     }
@@ -469,18 +466,49 @@ impl AccessToken {
                 scope_idx: 0,
                 inner,
                 token_scope,
+                revocation_epoch: RevocationEpoch::default(),
             }
             .assert_is_valid(remote_ip)
         }
+    }
+
+    pub fn renew_session(
+        &self,
+        inner: Arc<AccessTokenInner>,
+        token_scope: Option<TokenScope>,
+        remote_ip: IpAddr,
+    ) -> trc::Result<Self> {
+        if self.scope_idx == 0 {
+            assert_credential_version(self.inner.credential_version, inner.credential_version)?;
+        }
+        Self::renew(inner, self.credential_id(), token_scope, remote_ip)?
+            .assert_has_permission(Permission::Authenticate)
+            .map(|token| token.with_revocation_epoch(self.revocation_epoch))
     }
 
     pub fn is_built_from(&self, inner: &Arc<AccessTokenInner>) -> bool {
         Arc::ptr_eq(&self.inner, inner)
     }
 
+    pub fn has_expired(&self) -> bool {
+        self.inner
+            .scopes
+            .get(self.scope_idx)
+            .is_some_and(|scope| scope.expires_at != u64::MAX && scope.expires_at <= now())
+    }
+
     pub fn with_token_scope(mut self, token_scope: Option<TokenScope>) -> Self {
         self.token_scope = token_scope;
         self
+    }
+
+    pub fn with_revocation_epoch(mut self, revocation_epoch: RevocationEpoch) -> Self {
+        self.revocation_epoch = revocation_epoch;
+        self
+    }
+
+    pub fn is_grant_revocation_pending(&self, revocations: &GrantRevocations) -> bool {
+        self.grant_id().is_some() && self.revocation_epoch != revocations.epoch()
     }
 
     #[inline(always)]
@@ -517,6 +545,24 @@ impl AccessToken {
         if let Some(scopes) = self.oauth_scopes() {
             types.intersection(&scope_data_types(scopes));
         }
+        for data_type in *types {
+            if data_type_permission(data_type)
+                .is_some_and(|permission| !self.has_permission(permission))
+            {
+                types.remove(data_type);
+            }
+        }
+    }
+
+    pub fn push_scope_matches(
+        &self,
+        previous: &AccessToken,
+        requested: Bitmap<DataType>,
+        subscribed: Bitmap<DataType>,
+    ) -> bool {
+        let mut types = requested;
+        self.restrict_data_types(&mut types);
+        types == subscribed && self.member_ids().eq(previous.member_ids())
     }
 
     #[inline(always)]
@@ -530,11 +576,21 @@ impl AccessToken {
     }
 
     pub fn state(&self) -> u32 {
-        // Hash state
-        let mut s = AHasher::default();
+        self.state_hasher().finish() as u32
+    }
+
+    pub fn session_state(&self) -> u32 {
+        let mut s = self.state_hasher();
+        self.effective_permissions().hash(&mut s);
+        self.oauth_scopes().hash(&mut s);
+        s.finish() as u32
+    }
+
+    fn state_hasher(&self) -> xxh3::Xxh3Default {
+        let mut s = xxh3::Xxh3Default::new();
         self.inner.member_of.hash(&mut s);
         self.inner.access_to.hash(&mut s);
-        s.finish() as u32
+        s
     }
 
     #[inline(always)]
@@ -543,9 +599,8 @@ impl AccessToken {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     #[inline(always)]
     pub fn tenant_id(&self) -> Option<u32> {
         self.inner.tenant_id
@@ -589,6 +644,17 @@ impl AccessToken {
         self.inner.account_id == account_id
             || self.inner.member_of.contains(&account_id)
             || self.has_permission(Permission::Impersonate)
+    }
+
+    pub fn may_query_any_account(&self) -> bool {
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        if self.inner.tenant_id.is_some() {
+            return false;
+        }
+        // SPDX-SnippetEnd
+        self.has_permission(Permission::SysAccountQuery)
     }
 
     pub fn is_account_id(&self, account_id: u32) -> bool {
@@ -695,7 +761,7 @@ impl AccessToken {
                     scopes: scopes.into_boxed_slice(),
                     account_id: old_inner.account_id,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     tenant_id: old_inner.tenant_id,
                     // SPDX-SnippetEnd
@@ -712,6 +778,7 @@ impl AccessToken {
                     scope_idx: access_token.scope_idx,
                     inner: Arc::new(inner),
                     token_scope: access_token.token_scope,
+                    revocation_epoch: access_token.revocation_epoch,
                 };
             }
 
@@ -740,6 +807,12 @@ impl AccessToken {
     #[inline(always)]
     pub fn revision(&self) -> u64 {
         self.inner.revision
+    }
+
+    pub fn has_permissions(&self, permissions: &[Permission]) -> bool {
+        permissions
+            .iter()
+            .all(|permission| self.has_permission(*permission))
     }
 
     pub fn assert_has_permissions(self, permissions: &[Permission]) -> trc::Result<Self> {
@@ -866,7 +939,7 @@ impl AccessToken {
         ChangedBy {
             account_id: self.account_id(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_id: self.tenant_id(),
             // SPDX-SnippetEnd
@@ -878,6 +951,7 @@ impl AccessToken {
             scope_idx: 0,
             inner: Arc::new(AccessTokenInner::new_admin()),
             token_scope: None,
+            revocation_epoch: RevocationEpoch::default(),
         }
     }
 
@@ -892,10 +966,11 @@ impl AccessToken {
         AccessToken {
             scope_idx: 0,
             token_scope: None,
+            revocation_epoch: RevocationEpoch::default(),
             inner: Arc::new(AccessTokenInner {
                 account_id,
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
                 tenant_id: Default::default(),
                 // SPDX-SnippetEnd
@@ -933,9 +1008,8 @@ impl AccessTokenInner {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub fn with_tenant_id(mut self, tenant_id: Option<u32>) -> Self {
         self.tenant_id = tenant_id;
         self
@@ -992,7 +1066,7 @@ impl AccessTokenInner {
         AccessTokenInner {
             account_id: RECOVERY_ADMIN_ID,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_id: Default::default(),
             // SPDX-SnippetEnd
@@ -1113,9 +1187,8 @@ fn hash_account(account: &Account) -> u64 {
     match account {
         Account::User(account) => {
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             account.member_tenant_id.hash(&mut s);
             // SPDX-SnippetEnd
             match &account.roles {
@@ -1144,20 +1217,38 @@ fn hash_account(account: &Account) -> u64 {
                 group_id.hash(&mut s);
             }
         }
-        Account::Group(account) => {
+        Account::Group(GroupAccount {
+            roles,
+            permissions,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
-            account.member_tenant_id.hash(&mut s);
+            member_tenant_id,
             // SPDX-SnippetEnd
-            match &account.roles {
+            ..
+        })
+        | Account::Resource(ResourceAccount {
+            roles,
+            permissions,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            member_tenant_id,
+            // SPDX-SnippetEnd
+            ..
+        }) => {
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            member_tenant_id.hash(&mut s);
+            // SPDX-SnippetEnd
+            match roles {
                 Roles::Default => {}
                 Roles::Custom(custom_roles) => {
                     custom_roles.role_ids.as_slice().hash(&mut s);
                 }
             }
-            hash_permissions(&mut s, &account.permissions);
+            hash_permissions(&mut s, permissions);
         }
     }
 
@@ -1195,6 +1286,31 @@ fn hash_credential_permissions(hasher: &mut AHasher, permissions: &structs::Cred
             3u8.hash(hasher);
             permissions.permissions.as_slice().hash(hasher);
         }
+    }
+}
+
+const fn data_type_permission(data_type: DataType) -> Option<Permission> {
+    match data_type {
+        DataType::Email | DataType::EmailDelivery | DataType::Mdn => Some(Permission::JmapEmailGet),
+        DataType::EmailSubmission => Some(Permission::JmapEmailSubmissionGet),
+        DataType::Mailbox => Some(Permission::JmapMailboxGet),
+        DataType::Thread => Some(Permission::JmapThreadGet),
+        DataType::Identity => Some(Permission::JmapIdentityGet),
+        DataType::SearchSnippet => Some(Permission::JmapSearchSnippetGet),
+        DataType::VacationResponse => Some(Permission::JmapVacationResponseGet),
+        DataType::SieveScript => Some(Permission::JmapSieveScriptGet),
+        DataType::Calendar => Some(Permission::JmapCalendarGet),
+        DataType::CalendarEvent | DataType::CalendarAlert => Some(Permission::JmapCalendarEventGet),
+        DataType::CalendarEventNotification => Some(Permission::JmapCalendarEventNotificationGet),
+        DataType::ParticipantIdentity => Some(Permission::JmapParticipantIdentityGet),
+        DataType::AddressBook => Some(Permission::JmapAddressBookGet),
+        DataType::ContactCard => Some(Permission::JmapContactCardGet),
+        DataType::FileNode => Some(Permission::JmapFileNodeGet),
+        DataType::Principal => Some(Permission::JmapPrincipalGet),
+        DataType::PushSubscription => Some(Permission::JmapPushSubscriptionGet),
+        DataType::Quota => Some(Permission::JmapQuotaGet),
+        DataType::ShareNotification => Some(Permission::JmapShareNotificationGet),
+        DataType::Core | DataType::None => None,
     }
 }
 

@@ -61,17 +61,19 @@ def main():
                             data = gzip.decompress(data)
                         return response.status, data
 
-                for _ in range(100):
-                    if process.poll() is not None:
-                        raise RuntimeError('Server stopped during startup')
-                    try:
-                        status, body = request('/admin/', False)
-                        if status == 200:
-                            break
-                    except (urllib.error.URLError, TimeoutError):
-                        time.sleep(.25)
-                else:
+                def wait_ready(proc):
+                    for _ in range(100):
+                        if proc.poll() is not None:
+                            raise RuntimeError('Server stopped during startup')
+                        try:
+                            status, body = request('/admin/', False)
+                            if status == 200:
+                                return body
+                        except (urllib.error.URLError, TimeoutError):
+                            time.sleep(.25)
                     raise RuntimeError('Dashboard startup timed out')
+
+                body = wait_ready(process)
                 assert b'<script' in body
                 print('PASS: startup serves bundled dashboard without activation', flush=True)
                 _, body = request('/api/account')
@@ -80,8 +82,10 @@ def main():
                 print('PASS: account API returns permissions and locale without an edition', flush=True)
                 _, body = request('/api/schema')
                 schema = json.loads(body)
-                assert set(schema['fields']['x:Branding']['properties']) == {'logo'}
+                assert 'logo' in schema['fields']['x:Branding']['properties']
+                assert 'displayName' in schema['fields']['x:Branding']['properties']
                 assert 'x:Enterprise' not in schema['objects']
+                assert 'licenseKey' not in json.dumps(schema)
                 print('PASS: schema exposes Branding without activation fields', flush=True)
                 assert 'pop3' not in json.dumps(schema).lower()
                 assert 'pop3' not in json.dumps(account).lower()
@@ -97,9 +101,20 @@ def main():
                     assert error.code == 401
                 print('PASS: authorization remains enforced', flush=True)
                 if args.passkeys:
+                    # Passkeys require a normal (non-recovery) server with a configured public URL.
+                    # Replace default listeners with a single ephemeral HTTP listener and restart.
+                    normal_auth = configure_normal_listener(base, authorization, port)
+                    process.terminate()
+                    process.wait(timeout=10)
+                    normal_env = {**os.environ, 'STALWART_HOSTNAME': 'localhost',
+                                  'STALWART_PUBLIC_URL': f'http://localhost:{port}'}
+                    process = subprocess.Popen([str(args.binary.resolve()), '--config', str(config)],
+                                               env=normal_env, stdout=log, stderr=log, cwd=ROOT)
+                    wait_ready(process)
                     subprocess.run(['node', 'webui/tests/passkeys-browser.mjs'], cwd=ROOT,
                                    env={**os.environ, 'STALWART_TEST_BASE_URL': base.replace('127.0.0.1', 'localhost'),
-                                        'STALWART_TEST_AUTHORIZATION': authorization}, check=True)
+                                        'STALWART_TEST_AUTHORIZATION': normal_auth}, check=True)
+                    authorization = normal_auth
                 if args.browser:
                     subprocess.run(['node', 'webui/tests/server-browser-smoke.mjs'], cwd=ROOT,
                                    env={**os.environ, 'STALWART_TEST_BASE_URL': base,
@@ -118,6 +133,49 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+
+
+def configure_normal_listener(base, admin_authorization, port):
+    """Replace default listeners with a single ephemeral HTTP listener and create a superuser."""
+    def call(path, body=None):
+        req = urllib.request.Request(base + path, headers={'Authorization': admin_authorization,
+                                                           'Content-Type': 'application/json'},
+                                     data=None if body is None else json.dumps(body).encode())
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return json.loads(response.read())
+
+    session = call('/jmap/session')
+    account_id = session['primaryAccounts'].get('urn:stalwart:jmap') or next(iter(session['accounts']))
+
+    def jmap(method, args):
+        res = call('/jmap', {
+            'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+            'methodCalls': [[method, {'accountId': account_id, **args}, '0']]})
+        assert res['methodResponses'][0][0] != 'error', res
+        return res['methodResponses'][0][1]
+
+    existing = jmap('x:NetworkListener/query', {}).get('ids') or []
+    res = jmap('x:NetworkListener/set', {
+        'destroy': existing,
+        'create': {'http': {
+            'name': 'http-test',
+            'protocol': 'http',
+            'bind': {f'[::]:{port}': True},
+            'useTls': False,
+            'implicitTls': False,
+        }}})
+    assert 'http' in (res.get('created') or {}), res
+    domain_id = jmap('x:Domain/set', {'create': {'d': {'name': 'admin.test'}}})['created']['d']['id']
+    pw = secrets.token_urlsafe(24)
+    acct = jmap('x:Account/set', {'create': {'a': {
+        '@type': 'User',
+        'name': 'superadmin',
+        'domainId': domain_id,
+        'roles': {'@type': 'Admin'},
+        'credentials': {'0': {'@type': 'Password', 'secret': pw}},
+    }}})
+    assert 'a' in (acct.get('created') or {}), acct
+    return 'Basic ' + base64.b64encode(('superadmin@admin.test:' + pw).encode()).decode()
 
 
 def check_credential_step_up(base, admin_authorization):

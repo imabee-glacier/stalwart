@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -52,13 +52,15 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => store.key_set(kv.key, kv.value, kv.expires, now()),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.key_set(&kv.key, &kv.value, kv.expires).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.key_set(&kv.key, &kv.value, kv.expires).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.key_set(kv).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
         .caused_by(trc::location!())
@@ -76,13 +78,15 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => store.key_incr(kv.key, kv.value, kv.expires, now),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.key_incr(&kv.key, kv.value, kv.expires).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.key_incr(&kv.key, kv.value, kv.expires).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.key_incr(kv).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
         .caused_by(trc::location!())
@@ -96,13 +100,15 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => Ok(store.key_delete(key.into().as_bytes(), now())),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.key_delete(key.into().as_bytes()).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.key_delete(key.into().as_bytes()).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.key_delete(key).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
         .caused_by(trc::location!())
@@ -121,13 +127,15 @@ impl InMemoryStore {
             InMemoryStore::Redis(store) => {
                 store.key_delete(key.into().as_bytes()).await.map(|_| ())
             }
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.key_delete(key.into().as_bytes()).await.map(|_| ()),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.counter_delete(key).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
         .caused_by(trc::location!())
@@ -144,13 +152,15 @@ impl InMemoryStore {
             }
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.key_delete_prefix(prefix).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.key_delete_prefix(prefix).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.key_delete_prefix(prefix).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
         .caused_by(trc::location!())
@@ -167,8 +177,10 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => store.key_get(key.into().as_bytes(), now()),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.key_get(key.into().as_bytes()).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.key_get(key.into().as_bytes()).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.key_get(key).await,
             // SPDX-SnippetEnd
@@ -187,7 +199,7 @@ impl InMemoryStore {
             InMemoryStore::Http(store) => {
                 Ok(store.get(key.into().as_str()).map(|value| T::from(value)))
             }
-            InMemoryStore::Sql(_) => Err(trc::StoreEvent::NotSupported.into_err()),
+            InMemoryStore::Sql(_) => Err(self.unsupported()),
         }
         .caused_by(trc::location!())
     }
@@ -200,8 +212,10 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => Ok(store.key_exists(key.into().as_bytes(), now())),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.key_exists(key.into().as_bytes()).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.key_exists(key.into().as_bytes()).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.key_exists(key).await,
             // SPDX-SnippetEnd
@@ -210,7 +224,7 @@ impl InMemoryStore {
                 StaticMemoryStore::Set(set) => set.contains(key.into().as_str()),
             }),
             InMemoryStore::Http(store) => Ok(store.contains(key.into().as_str())),
-            InMemoryStore::Sql(_) => Err(trc::StoreEvent::NotSupported.into_err()),
+            InMemoryStore::Sql(_) => Err(self.unsupported()),
         }
         .caused_by(trc::location!())
     }
@@ -244,6 +258,16 @@ impl InMemoryStore {
             .await
     }
 
+    #[cold]
+    fn unsupported(&self) -> trc::Error {
+        match self {
+            InMemoryStore::Sql(Store::None) => trc::StoreEvent::NotConfigured
+                .into_err()
+                .details("The in-memory store is not available, check the startup log for errors."),
+            _ => trc::StoreEvent::NotSupported.into_err(),
+        }
+    }
+
     pub async fn try_lock(&self, prefix: u8, key: &[u8], duration: u64) -> trc::Result<bool> {
         #[cfg(stalwart_tests)]
         crate::dispatch::StoreOps::count_in_memory(self).await;
@@ -258,8 +282,14 @@ impl InMemoryStore {
                     .try_lock(&KeyValue::<()>::build_key(prefix, key), duration)
                     .await
             }
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => {
+                store
+                    .try_lock(&KeyValue::<()>::build_key(prefix, key), duration)
+                    .await
+            }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => {
                 store
@@ -268,7 +298,7 @@ impl InMemoryStore {
             }
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
     }
@@ -287,8 +317,14 @@ impl InMemoryStore {
                     .renew_lock(&KeyValue::<()>::build_key(prefix, key), duration)
                     .await
             }
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => {
+                store
+                    .renew_lock(&KeyValue::<()>::build_key(prefix, key), duration)
+                    .await
+            }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => {
                 store
@@ -297,7 +333,7 @@ impl InMemoryStore {
             }
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
     }
@@ -317,13 +353,15 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => store.try_lease(key, token, duration, now()),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.try_lease(&key, token, duration).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.try_lease(&key, token, duration).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.try_lease(&key, token, duration).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
     }
@@ -343,13 +381,15 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => Ok(store.renew_lease(&key, token, duration, now())),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.renew_lease(&key, token, duration).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.renew_lease(&key, token, duration).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.renew_lease(&key, token, duration).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
     }
@@ -363,21 +403,31 @@ impl InMemoryStore {
             InMemoryStore::Local(store) => Ok(store.release_lease(key, token)),
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(store) => store.release_lease(&key, token).await,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(store) => store.release_lease(&key, token).await,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(store) => store.release_lease(&key, token).await,
             // SPDX-SnippetEnd
             InMemoryStore::Sql(_) | InMemoryStore::Static(_) | InMemoryStore::Http(_) => {
-                Err(trc::StoreEvent::NotSupported.into_err())
+                Err(self.unsupported())
             }
         }
     }
 
     pub async fn remove_lock(&self, prefix: u8, key: &[u8]) -> trc::Result<()> {
-        self.key_delete(KeyValue::<()>::build_key(prefix, key))
-            .await
-            .map(|_| ())
+        let key = KeyValue::<()>::build_key(prefix, key);
+
+        #[cfg(feature = "keep")]
+        if let InMemoryStore::Keep(store) = self {
+            #[cfg(stalwart_tests)]
+            crate::dispatch::StoreOps::count_in_memory(self).await;
+
+            return store.remove_lock(&key).await.caused_by(trc::location!());
+        }
+
+        self.key_delete(key).await.map(|_| ())
     }
 
     pub fn is_sql(&self) -> bool {
@@ -399,23 +449,12 @@ impl InMemoryStore {
         match self {
             #[cfg(feature = "redis")]
             InMemoryStore::Redis(_) => true,
+            #[cfg(feature = "keep")]
+            InMemoryStore::Keep(_) => true,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             InMemoryStore::Sharded(_) => true,
-            // SPDX-SnippetEnd
-            _ => false,
-        }
-    }
-
-    pub fn supports_chunked_keys(&self) -> bool {
-        match self {
-            #[cfg(feature = "redis")]
-            InMemoryStore::Redis(_) => true,
-            // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-            // SPDX-License-Identifier: AGPL-3.0-only
-            InMemoryStore::Sharded(store) => store.stores.iter().all(|store| store.is_redis()),
             // SPDX-SnippetEnd
             _ => false,
         }
@@ -543,3 +582,8 @@ impl From<Value<'static>> for String {
         }
     }
 }
+
+#[cfg(all(test, stalwart_tests))]
+#[rustfmt::skip]
+#[path = "../../../../../stalwart-tests/unit/store/src/dispatch/lookup/tests.rs"]
+mod tests;

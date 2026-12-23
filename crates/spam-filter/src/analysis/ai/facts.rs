@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -13,10 +13,7 @@ use crate::{
         is_visible_ascii,
     },
 };
-use common::{
-    ai::{AiFacts, SpamAiInput},
-    config::mailstore::spamfilter::Location,
-};
+use common::{ai::AiFacts, config::mailstore::spamfilter::Location, config::runtime::SpamAiInput};
 use mail_auth::{DkimResult, DmarcResult, SpfResult};
 use serde::{Serialize, Serializer};
 use serde_json::value::RawValue;
@@ -322,7 +319,10 @@ fn links<'x>(ctx: &'x SpamFilterContext<'_>, max: usize) -> Vec<Link<'x>> {
             .filter(|url| {
                 matches!(
                     url.location,
-                    Location::BodyText | Location::BodyHtml | Location::HeaderSubject
+                    Location::BodyText
+                        | Location::BodyHtml
+                        | Location::QrCode
+                        | Location::HeaderSubject
                 ) && url.element.url_parsed.is_some()
                     && url.element.url.contains("://")
                     && !seen.contains(url.element.url.as_str())

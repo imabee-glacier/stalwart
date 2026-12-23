@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -19,6 +19,7 @@ pub enum Capability {
     StartTLS,
     LoginDisabled,
     Idle,
+    CompressDeflate,
     Namespace,
     Id,
     Rights,
@@ -99,6 +100,7 @@ impl Capability {
             Capability::ObjectIdPlus => b"OBJECTID+",
             Capability::Preview => b"PREVIEW",
             Capability::Idle => b"IDLE",
+            Capability::CompressDeflate => b"COMPRESS=DEFLATE",
             Capability::Namespace => b"NAMESPACE",
             Capability::Id => b"ID",
             Capability::Children => b"CHILDREN",

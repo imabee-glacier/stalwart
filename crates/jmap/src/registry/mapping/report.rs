@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -116,9 +116,8 @@ pub(crate) async fn report_set(
 
     // Process reports to destroy
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     let tenant_id = set.access_token.tenant_id().map(Id::from);
     // SPDX-SnippetEnd
     let mut closed = Vec::new();
@@ -131,9 +130,8 @@ pub(crate) async fn report_set(
             .get_value::<Object>(ValueKey::from(key.clone()))
             .await?;
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let report = report.filter(|report| {
             !set.is_tenant_filtered || report.inner.member_tenant_id() == tenant_id
         });
@@ -194,16 +192,14 @@ pub(crate) async fn report_get(
     let object_id = get.object_type.to_id();
     let external_query = RegistryQuery::new(get.object_type);
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     let external_query = if get.is_tenant_filtered {
         external_query.with_tenant(get.access_token.tenant_id())
     } else {
         external_query.greater_than(Property::ExpiresAt, 0u64)
     };
     // SPDX-SnippetEnd
-
     let ids = if let Some(ids) = get.ids.take() {
         ids
     } else if matches!(
@@ -232,9 +228,8 @@ pub(crate) async fn report_get(
     };
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     let tenant_id = get.access_token.tenant_id().map(Id::from);
     // SPDX-SnippetEnd
     for id in ids {
@@ -247,9 +242,8 @@ pub(crate) async fn report_get(
             })))
             .await?;
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let report = report.filter(|report| {
             !get.is_tenant_filtered || report.inner.member_tenant_id() == tenant_id
         });
@@ -278,9 +272,8 @@ pub(crate) async fn report_query(
 ) -> trc::Result<QueryResponseBuilder> {
     let mut query = store::registry::RegistryQuery::new(req.object_type);
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     {
         query = query.with_tenant(req.access_token.tenant_id());
     }
@@ -324,7 +317,7 @@ pub(crate) async fn report_query(
                 }
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Property::MemberTenantId if !is_internal => {
                 if req.access_token.tenant_id().is_none()

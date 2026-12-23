@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -128,11 +128,7 @@ impl<T: SessionStream> Session<T> {
             .map(|g| format!("220 {}\r\n", g))
             .unwrap_or_else(|| "220 Stalwart ESMTP at your service.\r\n".to_string());
 
-        if self.write(greeting.as_bytes()).await.is_err() {
-            return false;
-        }
-
-        true
+        self.write(greeting.as_bytes()).await.is_ok()
     }
 
     pub async fn handle_conn(&mut self) -> bool {

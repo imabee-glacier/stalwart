@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -212,7 +212,8 @@ impl DkimSigners {
             None => (
                 Dkim2Signer::from_key(key)
                     .domain(domain)
-                    .selector(signature.selector),
+                    .selector(signature.selector)
+                    .allow_from_subdomain(),
                 Vec::with_capacity(2),
             ),
             Some(signers) => (

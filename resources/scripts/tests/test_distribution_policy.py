@@ -20,7 +20,9 @@ class DistributionPolicyTests(unittest.TestCase):
     def test_shipped_schema_has_branding_without_activation(self):
         with gzip.open(ROOT / 'resources/schema/schema.json.gz') as stream:
             schema = json.load(stream)
-        self.assertEqual(set(schema['fields']['x:Branding']['properties']), {'logo'})
+        branding_props = set(schema['fields']['x:Branding']['properties'])
+        self.assertIn('logo', branding_props)
+        self.assertIn('displayName', branding_props)
         self.assertNotIn('x:Enterprise', schema['objects'])
         self.assertNotIn('licenseKey', json.dumps(schema))
 
@@ -32,7 +34,7 @@ class DistributionPolicyTests(unittest.TestCase):
     def test_installer_verifies_release_checksums(self):
         installer = (ROOT / 'install.sh').read_text()
         self.assertIn('verify_sha256 "$_tar" "${_tar}.sha256"', installer)
-        download = installer.index('ensure downloader "${BASE_URL}/${_component}-${_arch}.tar.gz" "$_tar"')
+        download = installer.index('ensure downloader "${BASE_URL}/stalwart-${_arch}.tar.gz" "$_tar"')
         extract = installer.index('ensure tar zxf "$_tar"')
         verify = installer.index('verify_sha256 "$_tar"')
         self.assertLess(download, verify)

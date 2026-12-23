@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -94,7 +94,7 @@ pub(crate) async fn task_set(
             | TaskType::DnsManagement
             | TaskType::ExternalPublicKeyMaintenance => true,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             TaskType::TenantMaintenance => true,
             // SPDX-SnippetEnd
@@ -107,9 +107,12 @@ pub(crate) async fn task_set(
             | TaskType::DmarcReportWindow
             | TaskType::TlsReportWindow
             | TaskType::DestroyAccount
-            | TaskType::ShareRevokeCleanup => false,
+            | TaskType::ShareRevokeCleanup
+            | TaskType::BookingMessage
+            | TaskType::BookingTimeout
+            | TaskType::PollMessage => false,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             TaskType::RestoreArchivedItem => false,
             // SPDX-SnippetEnd
@@ -310,15 +313,17 @@ pub(crate) async fn task_set(
         let typ = task.object_type();
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if let Task::DestroyAccount(task) = task {
             use crate::registry::set::map_write_error;
             use common::{cache::invalidate::CacheInvalidationBuilder, ipc::CacheInvalidation};
             use registry::schema::{
                 enums::{AccountType, TaskAccountMaintenanceType},
-                structs::{Account, GroupAccount, TaskAccountMaintenance, TaskStatus, UserAccount},
+                structs::{
+                    Account, GroupAccount, ResourceAccount, TaskAccountMaintenance, TaskStatus,
+                    UserAccount,
+                },
             };
             use store::registry::write::{RegistryWrite, RegistryWriteResult};
 
@@ -329,6 +334,11 @@ pub(crate) async fn task_set(
                     ..Default::default()
                 }),
                 AccountType::Group => Account::Group(GroupAccount {
+                    name: task.account_name,
+                    domain_id: task.account_domain_id,
+                    ..Default::default()
+                }),
+                AccountType::Resource => Account::Resource(ResourceAccount {
                     name: task.account_name,
                     domain_id: task.account_domain_id,
                     ..Default::default()

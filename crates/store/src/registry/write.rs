@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -28,13 +28,13 @@ use std::{borrow::Cow, fmt::Display};
 use trc::AddContext;
 use types::id::Id;
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use registry::schema::prelude::OBJ_FILTER_TENANT;
 // SPDX-SnippetEnd
 
 const MAX_OBJECT_PAYLOAD_SIZE: usize = 200_000;
+const OBJ_ACCOUNT_SINGLETON: u64 = OBJ_SINGLETON | OBJ_FILTER_ACCOUNT;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RegistryWriteResult {
@@ -114,7 +114,20 @@ impl RegistryStore {
                 object_id = object_type.to_id();
                 object.index(&mut set_index);
 
-                item_id = if let Some(id) = id {
+                item_id = if object_flags & OBJ_ACCOUNT_SINGLETON == OBJ_ACCOUNT_SINGLETON {
+                    let Some(id) = id.filter(|id| !id.is_singleton()) else {
+                        return Ok(RegistryWriteResult::InvalidSingletonId);
+                    };
+                    write_id = false;
+                    batch.assert_value(
+                        ValueClass::Registry(RegistryClass::Item {
+                            object_id,
+                            item_id: id.id(),
+                        }),
+                        AssertValue::None,
+                    );
+                    id.id()
+                } else if let Some(id) = id {
                     id.id()
                 } else if object_flags & OBJ_SINGLETON != 0 {
                     write_id = false;
@@ -148,7 +161,11 @@ impl RegistryStore {
                 set_index.keys.retain(|key| !old_index.keys.contains(key));
 
                 // Validate singleton
-                if object_flags & OBJ_SINGLETON != 0 && !id.is_singleton() {
+                if match object_flags & OBJ_ACCOUNT_SINGLETON {
+                    OBJ_ACCOUNT_SINGLETON => id.is_singleton(),
+                    OBJ_SINGLETON => !id.is_singleton(),
+                    _ => false,
+                } {
                     return Ok(RegistryWriteResult::InvalidSingletonId);
                 }
 
@@ -164,7 +181,11 @@ impl RegistryStore {
                 object,
                 allowed_orphan_types,
             } => {
-                return if object_id.object().flags() & OBJ_SINGLETON == 0 {
+                let flags = object_id.object().flags();
+                return if flags & OBJ_SINGLETON == 0
+                    || (flags & OBJ_ACCOUNT_SINGLETON == OBJ_ACCOUNT_SINGLETON
+                        && !object_id.id().is_singleton())
+                {
                     Box::pin(self.delete(object_id, object, allowed_orphan_types)).await
                 } else {
                     Ok(RegistryWriteResult::CannotDeleteSingleton)
@@ -186,9 +207,8 @@ impl RegistryStore {
             });
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if object.inner.member_tenant_id().is_some() || object.inner.account_id().is_some() {
             object.validate_inline_secrets(&mut errors);
         }
@@ -211,9 +231,8 @@ impl RegistryStore {
 
         // Validate foreign keys
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = object.inner.member_tenant_id().map(|id| id.id());
         // SPDX-SnippetEnd
         let account_id = object
@@ -265,9 +284,8 @@ impl RegistryStore {
                     }
 
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
-
                     if let Some(tenant_id) = tenant_id
                         && (object_flags & OBJ_FILTER_TENANT) != 0
                         && !self
@@ -462,9 +480,8 @@ impl RegistryStore {
             .registry_index(object_type_id, item_id, clear_index.keys.iter(), false);
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         match object_type {
             ObjectType::Tenant => {
                 batch.clear(ValueClass::TenantQuota(id.document_id()));

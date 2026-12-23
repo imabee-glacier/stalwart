@@ -2,7 +2,18 @@
 import importlib.util
 from pathlib import Path
 import sys
+import types
 import unittest
+
+try:
+    import requests  # noqa: F401
+    import urllib3  # noqa: F401
+except ModuleNotFoundError:
+    sys.modules.setdefault('requests', types.ModuleType('requests'))
+    urllib3_stub = types.ModuleType('urllib3')
+    urllib3_stub.disable_warnings = lambda *args, **kwargs: None
+    urllib3_stub.exceptions = types.SimpleNamespace(InsecureRequestWarning=Warning)
+    sys.modules.setdefault('urllib3', urllib3_stub)
 
 path = Path(__file__).resolve().parents[1] / 'migrate_v016.py'
 spec = importlib.util.spec_from_file_location('migrate_v016', path)

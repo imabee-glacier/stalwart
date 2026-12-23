@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -93,6 +93,11 @@ impl MultiStatus {
 
     pub fn with_response_description(mut self, response_description: impl Into<String>) -> Self {
         self.response_description = Some(ResponseDescription(response_description.into()));
+        self
+    }
+
+    pub fn with_namespaces(mut self, namespaces: Namespaces) -> Self {
+        self.namespaces.merge(namespaces);
         self
     }
 

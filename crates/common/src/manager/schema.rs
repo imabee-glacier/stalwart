@@ -1,11 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{
-    DATABASE_SCHEMA_VERSION, DATABASE_SCHEMA_VERSION_BASE, LEGACY_STORAGE_LAYOUT_FLAG, Server,
+    DATABASE_SCHEMA_OSS_FLAG, DATABASE_SCHEMA_VERSION, DATABASE_SCHEMA_VERSION_BASE, Server,
 };
 use store::{
     IterateParams, SerializeInfallible, Subspace,
@@ -27,10 +27,11 @@ impl Server {
         match version {
             Some(DATABASE_SCHEMA_VERSION) => Ok(()),
             Some(version) => {
-                let base = version & !LEGACY_STORAGE_LAYOUT_FLAG;
+                let base = version & !DATABASE_SCHEMA_OSS_FLAG;
                 if base == DATABASE_SCHEMA_VERSION_BASE {
                     Err(schema_error(
-                        "The data store was created by a legacy reduced-feature Stalwart build with an incompatible storage layout.".to_string()
+                        "The data store was created with an incompatible legacy reduced-feature schema layout and cannot be opened by this build."
+                            .to_string(),
                     ))
                 } else if base < DATABASE_SCHEMA_VERSION_BASE {
                     Err(schema_error(format!(

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -13,9 +13,12 @@ pub mod header;
 #[path = "../../../../../../stalwart-tests/unit/email/src/message/jmap/tests.rs"]
 mod tests;
 
-use crate::message::metadata::{
-    AddressHeader, Addresses, ArchivedMessageMetadata, BodyList, HeaderId, HeaderList, MessageView,
-    Occurrence, RawMessage, TextItems,
+use crate::message::{
+    is_valid_date,
+    metadata::{
+        AddressHeader, Addresses, ArchivedMessageMetadata, BodyList, HeaderId, HeaderList,
+        MessageView, Occurrence, RawMessage, TextItems,
+    },
 };
 use header::{FieldSource, HeaderBytes};
 use jmap_proto::{
@@ -244,6 +247,9 @@ impl<'a> Addresses<'a> {
 }
 
 fn date_value<'a>(date: &mail_parser::DateTime) -> JmapValue<'a> {
+    if !is_valid_date(date) {
+        return Value::Null;
+    }
     Value::Element(EmailValue::Date(UTCDate {
         year: date.year,
         month: date.month,

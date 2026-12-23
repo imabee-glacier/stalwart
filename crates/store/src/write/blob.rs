@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -17,9 +17,8 @@ use registry::{
 use std::time::Instant;
 use trc::{AddContext, StoreEvent};
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use registry::schema::prelude::ObjectType;
 // SPDX-SnippetEnd
 use types::{
@@ -141,6 +140,10 @@ impl Store {
                     to: BlobLink::Document,
                 }),
             },
+            BlobClass::Queued { queue_id } => ValueKey::from(ValueClass::Blob(BlobOp::Link {
+                hash: hash.as_ref().clone(),
+                to: BlobLink::Id { id: *queue_id },
+            })),
             _ => return Ok(None),
         };
 
@@ -356,9 +359,8 @@ impl Store {
 
 impl BlobLinkValue {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     fn is_archived_item(value: &[u8]) -> bool {
         value.len() > MAX_LEB128_U64_LEN
             && value

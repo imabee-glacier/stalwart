@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -602,12 +602,10 @@ impl<T: SessionStream> SessionData<T> {
         );
 
         // Send response
-        Ok(if untagged.is_empty() {
-            response.serialize_after(&items)
-        } else {
-            items.serialize_into(&mut untagged);
-            response.serialize(untagged)
-        })
+        untagged.reserve(items.size_hint());
+        items.serialize_into(&mut untagged);
+        mailbox.announce_appended(&mut untagged);
+        Ok(response.serialize(untagged))
     }
 }
 

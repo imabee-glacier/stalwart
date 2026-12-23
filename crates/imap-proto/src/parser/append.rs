@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-use super::parse_datetime;
+use super::{MAX_FLAGS, parse_datetime};
 use crate::{
     Command,
     protocol::{
@@ -98,9 +98,12 @@ impl Request<Command> {
                                     }
                                 }
                                 State::Flags => {
-                                    let flag = Flag::parse_imap(value)
+                                    let flag = Flag::parse_storable(value)
                                         .map_err(|v| bad(self.tag.clone(), v))?;
                                     if !message.flags.contains(&flag) {
+                                        if message.flags.len() == MAX_FLAGS {
+                                            return Err(bad(self.tag.clone(), "Too many flags."));
+                                        }
                                         message.flags.push(flag);
                                     }
                                 }

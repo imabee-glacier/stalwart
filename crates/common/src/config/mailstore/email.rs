@@ -1,11 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{
-    config::mailstore::limits::{EmailLimits, MAX_HEADER_ENTRIES},
+    config::mailstore::limits::{EmailLimits, MAX_HEADER_ENTRIES, MAX_HEADER_SIZE},
     gateway::config::GatewayConfig,
     storage::ObjectQuota,
 };
@@ -16,8 +16,8 @@ use registry::{
         enums::{SearchCalendarField, SearchContactField, SearchEmailField, StorageQuota},
         prelude::ObjectType,
         structs::{
-            AddressBook, Authentication, Calendar, DataRetention, Domain, Email, Encryption,
-            FileStorage, Jmap, Search, SieveUserInterpreter, SystemSettings,
+            AddressBook, Authentication, BackupTarget, Calendar, DataRetention, Domain, Email,
+            Encryption, FileStorage, Jmap, Search, SieveUserInterpreter, SystemSettings,
         },
     },
     types::EnumImpl,
@@ -69,6 +69,8 @@ pub struct EmailConfig {
     pub account_purge_frequency: SimpleCron,
     pub data_purge_frequency: SimpleCron,
     pub blob_purge_frequency: SimpleCron,
+    pub backup_frequency: SimpleCron,
+    pub backup_enabled: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,9 +94,32 @@ pub struct DefaultFolder {
     pub create: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvalidMailboxName {
+    TooLong,
+    ControlCharacter,
+}
+
+impl InvalidMailboxName {
+    pub const fn description(&self) -> &'static str {
+        match self {
+            InvalidMailboxName::TooLong => "Mailbox name is too long.",
+            InvalidMailboxName::ControlCharacter => {
+                "Mailbox name cannot contain control characters."
+            }
+        }
+    }
+}
+
 impl EmailConfig {
-    pub fn is_mailbox_name_too_long(&self, name: &str) -> bool {
-        name.len() > self.mailbox_name_max_len
+    pub fn validate_mailbox_name(&self, name: &str) -> Result<(), InvalidMailboxName> {
+        if name.len() > self.mailbox_name_max_len {
+            Err(InvalidMailboxName::TooLong)
+        } else if name.chars().any(char::is_control) {
+            Err(InvalidMailboxName::ControlCharacter)
+        } else {
+            Ok(())
+        }
     }
 
     #[inline(always)]
@@ -147,6 +172,7 @@ impl EmailConfig {
             (StorageQuota::MaxEmailSubmissions, email.max_submissions),
             (StorageQuota::MaxAppPasswords, auth.max_app_passwords),
             (StorageQuota::MaxApiKeys, auth.max_api_keys),
+            (StorageQuota::MaxPasskeys, auth.max_passkeys),
             (StorageQuota::MaxPublicKeys, email.max_public_keys),
             (StorageQuota::MaxPushSubscriptions, jmap.max_subscriptions),
             (StorageQuota::MaxCalendars, calendar.max_calendars),
@@ -166,19 +192,16 @@ impl EmailConfig {
             (StorageQuota::MaxContactCards, address_book.max_contacts),
             (StorageQuota::MaxFiles, file.max_files),
             (StorageQuota::MaxFolders, file.max_folders),
+            (StorageQuota::MaxBookingPages, calendar.max_booking_pages),
+            (StorageQuota::MaxPolls, calendar.max_polls),
         ] {
             if let Some(max) = max {
                 max_objects.set(item, max as u32);
             }
         }
-        // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-        // SPDX-License-Identifier: AGPL-3.0-only
-
         if let Some(max) = email.max_masked_addresses {
             max_objects.set(StorageQuota::MaxMaskedAddresses, max as u32);
         }
-        // SPDX-SnippetEnd
 
         // Parse default folders
         let mut default_folders = Vec::new();
@@ -301,9 +324,8 @@ impl EmailConfig {
             );
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if search.index_telemetry {
             index_fields.insert(SearchIndex::Tracing, AHashSet::new());
         }
@@ -319,6 +341,16 @@ impl EmailConfig {
                 ),
             );
         }
+        let header_size = (email.max_header_size as usize).min(MAX_HEADER_SIZE);
+        if header_size < email.max_header_size as usize {
+            bp.build_warning(
+                ObjectType::Email.singleton(),
+                format!(
+                    "maxHeaderSize {} exceeds the supported maximum, using {header_size}",
+                    email.max_header_size
+                ),
+            );
+        }
 
         EmailConfig {
             default_language: Language::from_iso_639(search.default_language.as_str())
@@ -330,7 +362,7 @@ impl EmailConfig {
                 keywords_per_email: email.max_flags_per_email as usize,
                 keyword_length: email.max_flag_length as usize,
                 header_count,
-                header_size: email.max_header_size as usize,
+                header_size,
             },
             mail_attachments_max_size: email.max_attachment_size as usize,
             mail_max_size: email.max_message_size as usize,
@@ -362,6 +394,8 @@ impl EmailConfig {
             account_purge_frequency: dr.expunge_schedule.into(),
             data_purge_frequency: dr.data_cleanup_schedule.into(),
             blob_purge_frequency: dr.blob_cleanup_schedule.into(),
+            backup_frequency: dr.backup_schedule.into(),
+            backup_enabled: !matches!(dr.backup_target, BackupTarget::Disabled),
             default_domain_id: system.default_domain_id.id() as u32,
             default_domain_name,
         }

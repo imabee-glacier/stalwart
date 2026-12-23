@@ -1,17 +1,17 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{
-    IterateParams, RegistryStore, U16_LEN, ValueKey,
+    Deserialize, IterateParams, RegistryStore, U16_LEN, ValueKey,
     registry::{RegistryObject, local::RegistryInit},
     write::{RegistryClass, ValueClass, key::DeserializeBigEndian},
 };
 use registry::{
     pickle::{Pickle, PickledStream},
-    schema::prelude::{Object, ObjectType},
+    schema::prelude::{Object, ObjectInner, ObjectType},
     types::{EnumImpl, ObjectImpl, id::ObjectId},
 };
 use trc::AddContext;
@@ -21,17 +21,11 @@ use xxhash_rust::xxh3::xxh3_64;
 impl RegistryStore {
     pub async fn get(&self, object_id: ObjectId) -> trc::Result<Option<Object>> {
         if object_id.object() != ObjectType::DataStore {
-            self.0
-                .store
-                .get_value::<Object>(ValueKey::from(ValueClass::Registry(RegistryClass::Item {
-                    object_id: object_id.object().to_id(),
-                    item_id: object_id.id().id(),
-                })))
-                .await
+            self.0.store.get_value::<Object>(item_key(object_id)).await
         } else {
             match self.0.read_data_store().await {
                 RegistryInit::Ok(data_store) => Ok(Some(Object {
-                    inner: data_store.into(),
+                    inner: ObjectInner::DataStore(data_store),
                     revision: 0,
                 })),
                 RegistryInit::Err(err) => {
@@ -43,6 +37,51 @@ impl RegistryStore {
                 RegistryInit::Bootstrap => Ok(None),
             }
         }
+    }
+
+    pub async fn get_fresh(&self, object_id: ObjectId) -> trc::Result<Option<Object>> {
+        if object_id.object() != ObjectType::DataStore {
+            self.0
+                .store
+                .get_value_fresh::<Object>(item_key(object_id))
+                .await
+        } else {
+            self.get(object_id).await
+        }
+    }
+
+    pub async fn get_raw(&self, object_id: ObjectId) -> trc::Result<Option<Vec<u8>>> {
+        self.0
+            .store
+            .get_value_fresh::<RawBytes>(item_key(object_id))
+            .await
+            .map(|value| value.map(|value| value.0))
+    }
+
+    pub async fn get_raw_by_type_id(
+        &self,
+        object_type_id: u16,
+        id: Id,
+    ) -> trc::Result<Option<Vec<u8>>> {
+        self.0
+            .store
+            .get_value_fresh::<RawBytes>(ValueKey::from(ValueClass::Registry(
+                RegistryClass::Item {
+                    object_id: object_type_id,
+                    item_id: id.id(),
+                },
+            )))
+            .await
+            .map(|value| value.map(|value| value.0))
+    }
+
+    pub async fn delete_raw_by_type_id(&self, object_type_id: u16, id: Id) -> trc::Result<()> {
+        let mut batch = crate::write::BatchBuilder::new();
+        batch.clear(ValueClass::Registry(RegistryClass::Item {
+            object_id: object_type_id,
+            item_id: id.id(),
+        }));
+        self.0.store.write_batch(&mut batch).await.map(|_| ())
     }
 
     pub async fn object<T: ObjectImpl + From<Object>>(&self, id: Id) -> trc::Result<Option<T>> {
@@ -59,17 +98,7 @@ impl RegistryStore {
             let Some(object) =
                 PickledStream::new(value).and_then(|mut stream| T::unpickle(&mut stream))
             else {
-                // Skip and report an undecodable entry (for example one written by a
-                // removed feature) instead of discarding every object of this type.
-                trc::error!(
-                    trc::EventType::Registry(trc::RegistryEvent::DeserializationError)
-                        .into_err()
-                        .caused_by(trc::location!())
-                        .id(id.id().id())
-                        .details(T::OBJECT.as_str())
-                        .ctx(trc::Key::Value, value)
-                );
-                return true;
+                return false;
             };
             results.push(RegistryObject {
                 id,
@@ -83,7 +112,7 @@ impl RegistryStore {
         Ok(results)
     }
 
-    async fn iterate_objects(
+    pub async fn iterate_objects(
         &self,
         object_type: ObjectType,
         cb: &mut (dyn FnMut(ObjectId, u64, &[u8]) -> bool + Send + Sync),
@@ -113,4 +142,23 @@ impl RegistryStore {
             .await
             .caused_by(trc::location!())
     }
+}
+
+struct RawBytes(Vec<u8>);
+
+impl Deserialize for RawBytes {
+    fn deserialize(bytes: &[u8]) -> trc::Result<Self> {
+        Ok(RawBytes(bytes.to_vec()))
+    }
+
+    fn deserialize_owned(bytes: Vec<u8>) -> trc::Result<Self> {
+        Ok(RawBytes(bytes))
+    }
+}
+
+fn item_key(object_id: ObjectId) -> ValueKey<ValueClass> {
+    ValueKey::from(ValueClass::Registry(RegistryClass::Item {
+        object_id: object_id.object().to_id(),
+        item_id: object_id.id().id(),
+    }))
 }

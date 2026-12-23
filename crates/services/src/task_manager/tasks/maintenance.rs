@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -9,10 +9,10 @@ use crate::{
     task_manager::{outcome::Outcome, tasks::rebuild_shares::RebuildSharesTask},
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use crate::index_queue::reindex::reindex_telemetry;
+use store::BlobStore;
 // SPDX-SnippetEnd
 use common::{
     KV_ACME, KV_GREYLIST, KV_LOCK_DAV, KV_LOCK_QUEUE_MESSAGE, KV_LOCK_TASK, KV_OAUTH,
@@ -29,6 +29,8 @@ use email::{
     },
     sieve::SieveScript,
 };
+#[cfg(feature = "exchange")]
+use exchange::ExchangeCleanup;
 use groupware::{
     calendar::{Calendar, CalendarEvent, CalendarEventNotification},
     contact::{AddressBook, ContactCard},
@@ -38,24 +40,28 @@ use registry::{
     schema::{
         enums::{StorageQuota, TaskAccountMaintenanceType, TaskStoreMaintenanceType},
         prelude::{Object, ObjectInner, ObjectType, Property},
-        structs::{Task, TaskAccountMaintenance, TaskStatus, TaskStoreMaintenance},
+        structs::{DataRetention, Task, TaskAccountMaintenance, TaskStatus, TaskStoreMaintenance},
     },
     types::EnumImpl,
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use registry::schema::{enums::TaskTenantMaintenanceType, structs::TaskTenantMaintenance};
 // SPDX-SnippetEnd
 use smtp::reporting::index::ExternalReportIndex;
 use std::time::Instant;
 use store::{
     ValueKey,
+    backup::BackupParams,
     rand::{self},
     registry::{RegistryFilter, RegistryQuery},
     roaring::RoaringBitmap,
-    write::{Archive, ArchiveBytes, BatchBuilder, RegistryClass, ValueClass, now},
+    write::{
+        Archive, ArchiveBytes, BatchBuilder, RegistryClass, ValueClass,
+        blob_codec::{BlobEncryption, BlobOpts},
+        now,
+    },
 };
 use trc::{AddContext, StoreEvent};
 use types::{
@@ -74,9 +80,8 @@ pub(crate) trait MaintenanceTask: Sync + Send {
         task: &TaskAccountMaintenance,
     ) -> impl Future<Output = Outcome> + Send;
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     fn tenant_maintenance(
         &self,
         task: &TaskTenantMaintenance,
@@ -111,9 +116,8 @@ impl MaintenanceTask for Server {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     async fn tenant_maintenance(&self, task: &TaskTenantMaintenance) -> Outcome {
         match tenant_maintenance(self, task).await {
             Ok(outcome) => outcome,
@@ -130,7 +134,7 @@ impl MaintenanceTask for Server {
 async fn store_maintenance(server: &Server, task: &TaskStoreMaintenance) -> trc::Result<Outcome> {
     match task.maintenance_type {
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         TaskStoreMaintenanceType::ResetTenantQuotas => {
             let mut batch = BatchBuilder::new();
@@ -207,10 +211,23 @@ async fn store_maintenance(server: &Server, task: &TaskStoreMaintenance) -> trc:
             }
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         TaskStoreMaintenanceType::ReindexTelemetry => {
             reindex_telemetry(server).await?;
+        }
+        TaskStoreMaintenanceType::RepairBlobMirror => {
+            if let BlobStore::Mirrored(mirror) = server.blob_store() {
+                let started = Instant::now();
+                let repaired = mirror.repair().await.caused_by(trc::location!())?;
+                if repaired > 0 {
+                    trc::event!(
+                        Store(StoreEvent::BlobMirrorRepair),
+                        Total = repaired,
+                        Elapsed = started.elapsed()
+                    );
+                }
+            }
         }
         // SPDX-SnippetEnd
         TaskStoreMaintenanceType::PurgeData => {
@@ -263,6 +280,9 @@ async fn store_maintenance(server: &Server, task: &TaskStoreMaintenance) -> trc:
             if !batch.is_empty() {
                 server.store().write_batch(&mut batch).await?;
             }
+            if let Err(err) = scheduling::registry::purge_expired(server).await {
+                trc::error!(err.caused_by(trc::location!()));
+            }
 
             let started = Instant::now();
 
@@ -279,14 +299,13 @@ async fn store_maintenance(server: &Server, task: &TaskStoreMaintenance) -> trc:
                 .caused_by(trc::location!())?;
 
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             {
                 use common::telemetry::metrics::store::MetricsStore;
                 use common::telemetry::tracers::store::TracingStore;
 
-                if let Some(trace_retention) = server.core.trace_retention
+                if let Some(trace_retention) = server.core.runtime.trace_retention
                     && server.tracing_store().is_active()
                 {
                     server
@@ -296,7 +315,7 @@ async fn store_maintenance(server: &Server, task: &TaskStoreMaintenance) -> trc:
                         .caused_by(trc::location!())?;
                 }
 
-                if let Some(metrics_retention) = server.core.metrics_retention
+                if let Some(metrics_retention) = server.core.runtime.metrics_retention
                     && server.metrics_store().is_active()
                 {
                     server
@@ -340,6 +359,46 @@ async fn store_maintenance(server: &Server, task: &TaskStoreMaintenance) -> trc:
                     server.commit_batch(batch).await?;
                 }
             }
+        }
+        TaskStoreMaintenanceType::Backup => {
+            let retention = server
+                .registry()
+                .get(ObjectType::DataRetention.singleton())
+                .await
+                .caused_by(trc::location!())?
+                .map(DataRetention::from)
+                .unwrap_or_default();
+            let encryption = match retention.backup_encryption_key {
+                Some(key_id) => u32::try_from(key_id.id())
+                    .ok()
+                    .and_then(|id| server.core.blob.keys.get(id))
+                    .map(|key| BlobEncryption::Key(key.clone()))
+                    .ok_or_else(|| {
+                        trc::StoreEvent::NotConfigured
+                            .into_err()
+                            .details("The backup encryption key is not available")
+                    })?,
+                None => BlobEncryption::None,
+            };
+            let params = BackupParams {
+                target: retention.backup_target,
+                opts: BlobOpts::new(retention.backup_compression, encryption),
+                verify: retention.backup_verify.into(),
+            };
+            let started = Instant::now();
+            let info = server
+                .store()
+                .backup(params)
+                .await
+                .caused_by(trc::location!())?;
+
+            trc::event!(
+                Store(StoreEvent::DataStoreBackedUp),
+                Name = info.name,
+                Size = info.size,
+                Total = info.stored,
+                Elapsed = started.elapsed()
+            );
         }
         TaskStoreMaintenanceType::RemoveGreylist
         | TaskStoreMaintenanceType::RemoveLockQueueMessage
@@ -411,6 +470,12 @@ async fn account_maintenance(
     match task.maintenance_type {
         TaskAccountMaintenanceType::Purge => {
             server.purge_account(task.account_id.document_id()).await?;
+            #[cfg(feature = "exchange")]
+            if server.core.exchange.enabled {
+                server
+                    .purge_exchange_account(task.account_id.document_id())
+                    .await?;
+            }
         }
         TaskAccountMaintenanceType::Reindex => {
             reindex_account(server, task.account_id.document_id()).await?;
@@ -430,9 +495,8 @@ async fn account_maintenance(
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 async fn tenant_maintenance(server: &Server, task: &TaskTenantMaintenance) -> trc::Result<Outcome> {
     match task.maintenance_type {
         TaskTenantMaintenanceType::RecalculateQuota => {
@@ -537,9 +601,8 @@ async fn recalculate_quota(server: &Server, account_id: u32) -> trc::Result<()> 
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 async fn recalculate_tenant_quota(server: &Server, tenant_id: u32) -> trc::Result<()> {
     let mut quota = 0;
     for account_id in server

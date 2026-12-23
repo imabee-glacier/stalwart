@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -29,7 +29,7 @@ use common::{
     },
 };
 use dav_proto::{Depth, RequestHeaders};
-use groupware::{DestroyArchive, cache::GroupwareCache, file::FileNode};
+use groupware::{DestroyArchive, Disposal, cache::GroupwareCache, file::FileNode};
 use http_proto::HttpResponse;
 use hyper::StatusCode;
 use registry::schema::enums::StorageQuota;
@@ -876,6 +876,7 @@ async fn overwrite_and_delete_item(
             &mut batch,
             from_resource_path,
             &cleanup,
+            Disposal::Discard,
         )
         .await
         .caused_by(trc::location!())?;
@@ -1060,6 +1061,7 @@ async fn move_item(
                 &mut batch,
                 from_resource_path,
                 &cleanup,
+                Disposal::Discard,
             )
             .await
             .caused_by(trc::location!())?;

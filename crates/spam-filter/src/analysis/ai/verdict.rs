@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -7,8 +7,7 @@
 
 use crate::analysis::score::push_two_decimals;
 use common::{
-    ai::{AiVerdict, SpamAiConfig},
-    scripts::functions::unicode::CharUtils,
+    ai::AiVerdict, config::runtime::SpamAiConfig, scripts::functions::unicode::CharUtils,
 };
 use mail_auth::headers::{HeaderFolder, Writer};
 use std::fmt::Write as _;

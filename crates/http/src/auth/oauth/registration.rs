@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -9,7 +9,7 @@ use crate::auth::authenticate::Authenticator;
 use common::{
     Server,
     auth::oauth::{
-        CLIENT_ID_MAX_LEN, SCOPE_FULL,
+        CLIENT_ID_MAX_LEN,
         client::ResolvedClient,
         client_id::{ClientMeta, encode_client_id},
         registration::{
@@ -27,16 +27,14 @@ use http_proto::{request::fetch_body, *};
 use hyper::StatusCode;
 use jmap::registry::mapping::oauth_client::is_superuser;
 use registry::schema::{
-    enums::{OAuthGrantType, PasswordHashAlgorithm, Permission},
+    enums::{OAuthGrantType, Permission},
     prelude::UTCDateTime,
     structs::OAuthClient,
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use jmap::registry::mapping::principal::validate_tenant_quota;
-
 use registry::schema::enums::TenantStorageQuota;
 // SPDX-SnippetEnd
 use std::{future::Future, net::IpAddr};
@@ -47,9 +45,8 @@ use store::{
 };
 use trc::{AddContext, AuthEvent};
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use types::id::Id;
 // SPDX-SnippetEnd
 
@@ -75,7 +72,7 @@ impl ClientRegistrationHandler for Server {
         session: HttpSessionData,
     ) -> trc::Result<HttpResponse> {
         let body = fetch_body(req, 20 * 1024, session.session_id).await;
-        let mut request = serde_json::from_slice::<ClientRegistrationRequest>(
+        let request = serde_json::from_slice::<ClientRegistrationRequest>(
             body.as_deref().unwrap_or_default(),
         )
         .map_err(|err| {
@@ -107,25 +104,11 @@ impl ClientRegistrationHandler for Server {
                 .await?;
 
             let scopes = OAuthScopes::parse(request.scope.as_deref().unwrap_or_default());
-            if scopes.contains(OAuthScopes::FULL)
-                && let Some(scope) = &mut request.scope
-            {
-                *scope = scope
-                    .split_ascii_whitespace()
-                    .filter(|name| *name != SCOPE_FULL)
-                    .fold(String::with_capacity(scope.len()), |mut out, name| {
-                        if !out.is_empty() {
-                            out.push(' ');
-                        }
-                        out.push_str(name);
-                        out
-                    });
-            }
             let client_id = encode_client_id(
                 self.core.oauth.oauth_key.as_bytes(),
                 &ClientMeta {
                     redirect_uris: request.redirect_uris.clone(),
-                    scopes: scopes.without(OAuthScopes::FULL),
+                    scopes,
                     client_name: request.client_name.clone(),
                 },
             )
@@ -185,9 +168,8 @@ impl ClientRegistrationHandler for Server {
         let access_token = self.authenticate_headers(req, &session).await?.access_token;
         access_token.enforce_permission(Permission::SysOAuthClientCreate)?;
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = access_token.tenant_id();
         // SPDX-SnippetEnd
 
@@ -234,7 +216,7 @@ impl ClientRegistrationHandler for Server {
             description: request.client_name.clone(),
             contacts: request.contacts.clone().into(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: tenant_id.map(|id| Id::new(id as u64)),
             // SPDX-SnippetEnd
@@ -250,9 +232,8 @@ impl ClientRegistrationHandler for Server {
             return Ok(registration_error(err));
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if validate_tenant_quota(self, tenant_id, TenantStorageQuota::MaxOauthClients)
             .await?
             .is_err()
@@ -273,7 +254,7 @@ impl ClientRegistrationHandler for Server {
         client.secret = Some(
             hash_secret(
                 &self.inner.data.password_verifier,
-                PasswordHashAlgorithm::Argon2id,
+                self.core.network.security.password_hash_algorithm,
                 client_secret.clone().into_bytes(),
             )
             .await

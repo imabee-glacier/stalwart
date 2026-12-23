@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -14,6 +14,13 @@ use types::id::Id;
 impl DnsManagement {
     pub fn publishes(&self, record: DnsRecordType) -> bool {
         matches!(self, DnsManagement::Automatic(props) if props.publish_records.contains(&record))
+    }
+
+    pub fn allows_subdomain_signing(&self) -> bool {
+        match self {
+            DnsManagement::Automatic(props) => props.allow_subdomain_signing,
+            DnsManagement::Manual => true,
+        }
     }
 }
 

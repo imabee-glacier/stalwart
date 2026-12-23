@@ -4,21 +4,26 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import i18next from 'i18next';
+import i18n from '@/i18n';
 import { SIZE_UNITS } from '@/lib/durationFormat';
+import {
+    MINUTES_PER_DAY,
+    MINUTES_PER_HOUR,
+    localDateToUtcDate,
+    parseLocalDate,
+    parseLocalTime,
+    type LocalDate,
+} from '@/lib/localDateTime';
+import { WEEKDAYS, type Weekday } from '@/lib/weeklySchedule';
+import { DEFAULT_LOCALE, useAccountStore } from '@/stores/accountStore';
 
 export type DateInput = string | number | Date;
 
-function baseLanguage(tag: string): string {
-    return tag.toLowerCase().split(/[-_]/)[0];
-}
-
 export function getFormatLocale(): string {
+    const { locale } = useAccountStore.getState();
+    if (locale && locale !== DEFAULT_LOCALE) return locale;
     const nav = typeof navigator !== 'undefined' ? (navigator.languages ?? [navigator.language]) : [];
-    const lang = i18next.resolvedLanguage || i18next.language;
-    if (!lang || lang === 'cimode') return nav[0] || 'en';
-    const wanted = baseLanguage(lang);
-    return nav.find((tag) => tag && baseLanguage(tag) === wanted) ?? lang;
+    return nav[0] || DEFAULT_LOCALE;
 }
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
@@ -152,6 +157,48 @@ export function formatDate(value: DateInput, options: Intl.DateTimeFormatOptions
     return dateFormat(options).format(d);
 }
 
+export function formatInZone(value: DateInput, timeZone: string, options: Intl.DateTimeFormatOptions): string {
+    return dateFormat({ ...options, timeZone }).format(new Date(value));
+}
+
+const RANGE_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
+
+const RANGE_DAY_TIME: Intl.DateTimeFormatOptions = { ...RANGE_TIME, month: 'short', day: 'numeric' };
+const RANGE_DAY: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric' };
+
+export function formatTimeRangeInZone(start: DateInput, end: DateInput, timeZone: string): string {
+    const from = new Date(start);
+    const to = new Date(end);
+    const day = dateFormat({ ...RANGE_DAY, timeZone });
+    const options = day.format(from) === day.format(to) ? RANGE_TIME : RANGE_DAY_TIME;
+    return dateFormat({ ...options, timeZone }).formatRange(from, to);
+}
+
+export function formatLocalTimeRange(startMinutes: number, endMinutes: number): string {
+    const at = (minutes: number) => minutes * 60_000;
+    return dateFormat({ ...RANGE_TIME, timeZone: 'UTC' }).formatRange(at(startMinutes), at(endMinutes));
+}
+
+const DURATION_PARTS: readonly [Intl.NumberFormatOptions['unit'], number][] = [
+    ['day', 86_400_000],
+    ['hour', 3_600_000],
+    ['minute', 60_000],
+    ['second', 1_000],
+];
+
+export function formatDurationUnits(ms: number): string {
+    let rest = Math.max(0, Math.round(ms / 1_000) * 1_000);
+    const parts: string[] = [];
+    for (const [unit, size] of DURATION_PARTS) {
+        const amount = Math.floor(rest / size);
+        rest %= size;
+        if (amount > 0) parts.push(numberFormat({ style: 'unit', unit, unitDisplay: 'narrow' }).format(amount));
+    }
+    if (parts.length === 0)
+        parts.push(numberFormat({ style: 'unit', unit: 'minute', unitDisplay: 'narrow' }).format(0));
+    return formatList(parts, 'unit', 'narrow');
+}
+
 export function formatTime(value: DateInput, options: { seconds?: boolean; milliseconds?: boolean } = {}): string {
     const d = toDate(value);
     if (!d) return String(value);
@@ -159,4 +206,93 @@ export function formatTime(value: DateInput, options: { seconds?: boolean; milli
     if (options.seconds || options.milliseconds) opts.second = '2-digit';
     if (options.milliseconds) opts.fractionalSecondDigits = 3;
     return dateFormat(opts).format(d);
+}
+
+export function formatLocalTime(value: unknown): string {
+    const minutes = parseLocalTime(value);
+    if (minutes === null) return String(value);
+    if (minutes === MINUTES_PER_DAY) return i18n.t('field.endOfDay', 'End of day');
+    const utc = Date.UTC(1970, 0, 1, Math.floor(minutes / MINUTES_PER_HOUR), minutes % MINUTES_PER_HOUR);
+    return dateFormat({ timeStyle: 'short', timeZone: 'UTC' }).format(utc);
+}
+
+export function formatIntervalEnd(value: unknown): string {
+    return parseLocalTime(value) === MINUTES_PER_DAY ? i18n.t('field.midnight', 'midnight') : formatLocalTime(value);
+}
+
+export function formatLocalDate(value: unknown, options: Intl.DateTimeFormatOptions = { dateStyle: 'medium' }): string {
+    const date = parseLocalDate(value);
+    if (!date) return String(value);
+    return dateFormat({ ...options, timeZone: 'UTC' }).format(localDateToUtcDate(date));
+}
+
+const FIRST_MONDAY_OF_EPOCH = 5;
+const ZERO_OFFSET = /^GMT([+-]00:?00)?$/;
+
+export function formatLocalDateRange(start: LocalDate, end: LocalDate, options: Intl.DateTimeFormatOptions): string {
+    return dateFormat({ ...options, timeZone: 'UTC' }).formatRange(localDateToUtcDate(start), localDateToUtcDate(end));
+}
+
+export function formatWeekday(day: Weekday, weekday: 'narrow' | 'short' | 'long' = 'long'): string {
+    const offset = WEEKDAYS.indexOf(day);
+    return dateFormat({ weekday, timeZone: 'UTC' }).format(Date.UTC(1970, 0, FIRST_MONDAY_OF_EPOCH + offset));
+}
+
+const offsetFormats = new Map<string, Intl.DateTimeFormat>();
+
+export function formatUtcOffset(timeZone: string, at: Date): string | null {
+    try {
+        let fmt = offsetFormats.get(timeZone);
+        if (!fmt) {
+            fmt = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' });
+            offsetFormats.set(timeZone, fmt);
+        }
+        const name = fmt.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value;
+        if (!name) return null;
+        return ZERO_OFFSET.test(name) ? 'UTC' : name.replace(/^GMT/, 'UTC');
+    } catch {
+        return null;
+    }
+}
+
+export interface LocaleClock {
+    hour12: boolean;
+    am: string;
+    pm: string;
+    meridiemFirst: boolean;
+}
+
+function dayPeriod(parts: Intl.DateTimeFormatPart[]): string | undefined {
+    return parts.find((part) => part.type === 'dayPeriod')?.value;
+}
+
+export function localeClock(): LocaleClock {
+    const fmt = dateFormat({ hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+    const { hourCycle } = fmt.resolvedOptions();
+    const morning = fmt.formatToParts(Date.UTC(1970, 0, 1, 1));
+    const evening = fmt.formatToParts(Date.UTC(1970, 0, 1, 13));
+    const periodIndex = morning.findIndex((part) => part.type === 'dayPeriod');
+    return {
+        hour12: hourCycle === 'h11' || hourCycle === 'h12',
+        am: dayPeriod(morning) ?? 'AM',
+        pm: dayPeriod(evening) ?? 'PM',
+        meridiemFirst: periodIndex >= 0 && periodIndex < morning.findIndex((part) => part.type === 'hour'),
+    };
+}
+
+const listFormats = new Map<string, Intl.ListFormat>();
+
+export function formatList(
+    items: readonly string[],
+    type: 'conjunction' | 'disjunction' | 'unit' = 'conjunction',
+    style: Intl.ListFormatStyle = 'long',
+): string {
+    const locale = getFormatLocale();
+    const key = `${locale}|${type}|${style}`;
+    let fmt = listFormats.get(key);
+    if (!fmt) {
+        fmt = new Intl.ListFormat(locale, { style, type });
+        listFormats.set(key, fmt);
+    }
+    return fmt.format(items);
 }

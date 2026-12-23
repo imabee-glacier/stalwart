@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { useAuthStore } from '@/stores/authStore';
+import { resolveObject } from '@/lib/schemaResolver';
+import { BOOKING_ACCOUNT_OBJECTS } from '@/features/booking/accountObjects';
+import { useSchemaStore } from '@/stores/schemaStore';
+import { managementAccountId, useAuthStore, type AuthState } from '@/stores/authStore';
 import { apiFetchJson } from '@/services/api';
 import { JmapMethodError, JmapProtocolError } from '@/services/errors';
 import { logJmapExchange } from '@/lib/debug';
@@ -18,9 +21,11 @@ import type {
 } from '@/types/jmap';
 import type { Schema } from '@/types/schema';
 
+export const MANAGEMENT_CAPABILITY = 'urn:stalwart:jmap';
+
 const JMAP_USING = [
     'urn:ietf:params:jmap:core',
-    'urn:stalwart:jmap',
+    MANAGEMENT_CAPABILITY,
     'urn:ietf:params:jmap:blob',
     'urn:ietf:params:jmap:mail',
     'urn:ietf:params:jmap:calendars',
@@ -60,14 +65,39 @@ export interface BlobUpload {
     type?: string;
 }
 
+export type AccountSelection = Pick<AuthState, 'accounts' | 'primaryAccountId' | 'activeAccountId'> &
+    Partial<Pick<AuthState, 'bookingAccountId'>>;
+
+function isBookingAccountObject(objectType: string): boolean {
+    const schema = useSchemaStore.getState().schema;
+    const objectName = schema ? (resolveObject(schema, objectType)?.objectName ?? objectType) : objectType;
+    return BOOKING_ACCOUNT_OBJECTS.has(objectName);
+}
+
+export function chosenCalendarAccount(objectType: string, selection: AccountSelection): string | null {
+    const { accounts, bookingAccountId } = selection;
+    return bookingAccountId && Object.hasOwn(accounts, bookingAccountId) && isBookingAccountObject(objectType)
+        ? bookingAccountId
+        : null;
+}
+
+export function resolveAccountId(objectType: string, selection: AccountSelection): string | null {
+    if (!objectType.startsWith('x:')) return selection.activeAccountId;
+    return chosenCalendarAccount(objectType, selection) ?? managementAccountId(selection);
+}
+
+export function fallbackAccountName(objectType: string, selection: AccountSelection): string | null {
+    const { accounts, activeAccountId } = selection;
+    if (chosenCalendarAccount(objectType, selection)) return null;
+    const used = resolveAccountId(objectType, selection);
+    if (!used || !activeAccountId || used === activeAccountId || !Object.hasOwn(accounts, used)) return null;
+    return accounts[used].name;
+}
+
 export function getAccountId(objectType: string): string {
-    const { primaryAccountId, activeAccountId } = useAuthStore.getState();
-    if (objectType.startsWith('x:')) {
-        if (!primaryAccountId) throw new Error('No primary account ID available');
-        return primaryAccountId;
-    }
-    if (!activeAccountId) throw new Error('No active account ID available');
-    return activeAccountId;
+    const accountId = resolveAccountId(objectType, useAuthStore.getState());
+    if (!accountId) throw new Error(`No account ID available for ${objectType}`);
+    return accountId;
 }
 
 export function jmapApiPath(apiUrl: string | null): string {
@@ -158,11 +188,21 @@ export function jmapQuery(
     return jmapCall<JmapQueryResponse>(`${objectType}/query`, args, options.signal);
 }
 
+const DESTROY_CONTENTS_ARGS: ReadonlyMap<string, string> = new Map([
+    ['Mailbox', 'onDestroyRemoveEmails'],
+    ['Calendar', 'onDestroyRemoveEvents'],
+    ['AddressBook', 'onDestroyRemoveContents'],
+]);
+
 export function jmapSetArgs(objectType: string, set: JmapSetOptions, accountId?: string): Record<string, unknown> {
     const args: Record<string, unknown> = { accountId: accountId ?? getAccountId(objectType) };
     if (set.create && Object.keys(set.create).length > 0) args.create = set.create;
     if (set.update && Object.keys(set.update).length > 0) args.update = set.update;
-    if (set.destroy && set.destroy.length > 0) args.destroy = set.destroy;
+    if (set.destroy && set.destroy.length > 0) {
+        args.destroy = set.destroy;
+        const destroyContents = DESTROY_CONTENTS_ARGS.get(objectType);
+        if (destroyContents) args[destroyContents] = true;
+    }
     return args;
 }
 
@@ -299,7 +339,10 @@ export async function fetchBlobText(blobId: string, options: JmapCallOptions = {
 }
 
 export interface JmapSession {
-    accounts: Record<string, { name: string; isPersonal: boolean }>;
+    accounts: Record<
+        string,
+        { name: string; isPersonal: boolean; isReadOnly?: boolean; accountCapabilities?: Record<string, unknown> }
+    >;
     primaryAccounts: Record<string, string>;
     apiUrl?: string;
     capabilities?: Record<string, Record<string, unknown>>;

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -8,20 +8,20 @@ use crate::schema::prelude::{DkimSignature, Roles, SecretText};
 use types::id::Id;
 
 pub mod account;
-pub mod passkey;
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 pub mod archived_item;
 // SPDX-SnippetEnd
 pub mod cron;
 pub mod dkim;
 pub mod http;
+pub mod passkey;
 pub mod report;
 pub mod secret;
 pub mod spam;
 pub mod task;
+pub mod tls;
 
 impl Roles {
     pub fn role_ids(&self) -> Option<&[Id]> {

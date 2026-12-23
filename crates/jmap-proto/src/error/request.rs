@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -169,9 +169,8 @@ impl<'x> RequestError<'x> {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub fn tenant_over_quota() -> Self {
         RequestError::blank(
             403,
@@ -252,7 +251,7 @@ impl<'x> RequestError<'x> {
             detail: format!(
                 concat!(
                     "The Request object used capability ",
-                    "'{}', which is not supported",
+                    "'{}', which is not supported ",
                     "by this server."
                 ),
                 capability

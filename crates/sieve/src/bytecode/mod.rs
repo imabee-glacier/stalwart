@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -10,6 +10,7 @@ pub(crate) mod header_id;
 pub(crate) mod ops;
 pub(crate) mod rec;
 pub(crate) mod verify;
+pub mod view;
 
 use crate::LoadError;
 

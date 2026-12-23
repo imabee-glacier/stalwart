@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -22,10 +22,9 @@ pub struct Storage {
     pub search: SearchStore,
     pub memory: InMemoryStore,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub metrics: Store,
-
     pub tracing: Store,
     // SPDX-SnippetEnd
     pub coordinator: Coordinator,
@@ -54,10 +53,9 @@ impl Storage {
             coordinator: Coordinator::build(bp, &memory).await.unwrap_or_default(),
             memory,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tracing: Store::build_tracing(bp).await.unwrap_or_default(),
-
             metrics: Store::build_metrics(bp).await.unwrap_or_default(),
             // SPDX-SnippetEnd
             directory: directory.default_directory,

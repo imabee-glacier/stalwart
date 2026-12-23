@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -9,7 +9,8 @@ use crate::{
     core::{Session, SessionAddress, SessionData, State},
     inbound::{dkim::DkimSign, milter::Modification, session::INSUFFICIENT_STORAGE},
     queue::{
-        self, Message, MessageSource, MessageWrapper, Metadata, QueueEnvelope, RCPT_SPAM_MASK,
+        self, FROM_VERIFIED_RETURN_PATH, Message, MessageSource, MessageWrapper, Metadata,
+        QueueEnvelope, RCPT_SPAM_MASK,
         dsn::PropagateDsn,
         quota::HasQueueQuota,
         rcpt_spam_flag,
@@ -45,9 +46,10 @@ use mail_auth::{
 use mail_builder::headers::{Header, date::Date, message_id::generate_message_id_header};
 use mail_parser::{AddressList, MessageParser, PartKind, thread_name};
 use registry::schema::structs::Rate;
-use sieve::{Envelope, runtime::Variable};
+use sieve::runtime::Variable;
 use smtp_proto::{
-    MAIL_BY_RETURN, RCPT_NOTIFY_DELAY, RCPT_NOTIFY_FAILURE, RCPT_NOTIFY_NEVER, RCPT_NOTIFY_SUCCESS,
+    MAIL_BY_RETURN, MAIL_SMTPUTF8, RCPT_NOTIFY_DELAY, RCPT_NOTIFY_FAILURE, RCPT_NOTIFY_NEVER,
+    RCPT_NOTIFY_SUCCESS,
 };
 use std::{
     borrow::Cow,
@@ -294,8 +296,8 @@ impl<T: SessionStream> Session<T> {
                     .verify_dkim2_dsn(
                         self.server.inner.cache.build_auth_parameters(&dsn),
                         Dkim2Envelope {
-                            mail_from: &mail_from.address,
-                            rcpt_to: self.data.rcpt_to.iter().map(|r| r.address.as_str()),
+                            mail_from: &mail_from.received,
+                            rcpt_to: self.data.rcpt_to.iter().map(|r| &*r.received),
                         },
                     )
                     .await
@@ -311,12 +313,12 @@ impl<T: SessionStream> Session<T> {
                         trc::event!(
                             Smtp(SmtpEvent::Dkim2DsnRejected),
                             SpanId = self.data.session_id,
-                            From = CompactString::from(&mail_from.address),
+                            From = CompactString::from(&*mail_from.received),
                             To = self
                                 .data
                                 .rcpt_to
                                 .iter()
-                                .map(|rcpt| trc::Value::from(CompactString::from(&rcpt.address)))
+                                .map(|rcpt| trc::Value::from(CompactString::from(&*rcpt.received)))
                                 .collect::<Vec<_>>(),
                             Details = failure.to_compact_string(),
                         );
@@ -369,8 +371,8 @@ impl<T: SessionStream> Session<T> {
                 .verify_dkim2(
                     self.server.inner.cache.build_auth_parameters(&auth_message),
                     Dkim2Envelope {
-                        mail_from: &mail_from.address,
-                        rcpt_to: self.data.rcpt_to.iter().map(|r| r.address.as_str()),
+                        mail_from: &mail_from.received,
+                        rcpt_to: self.data.rcpt_to.iter().map(|r| &*r.received),
                     },
                 )
                 .await;
@@ -479,20 +481,47 @@ impl<T: SessionStream> Session<T> {
                 if origin == MessageOrigin::Client
                     && !self.is_authenticated()
                     && dmarc_output.domain().is_empty()
-                    && let Some((author_domain, other_domain)) =
-                        conflicting_author_domains(parsed_message.all_from())
                 {
-                    trc::event!(
-                        Smtp(SmtpEvent::MultipleFromDomains),
-                        SpanId = self.data.session_id,
-                        Domain = vec![
-                            trc::Value::String(author_domain.as_ref().into()),
-                            trc::Value::String(other_domain.as_ref().into()),
-                        ],
-                    );
+                    if let Some((author_domain, other_domain)) =
+                        conflicting_author_domains(parsed_message.all_from())
+                    {
+                        trc::event!(
+                            Smtp(SmtpEvent::MultipleFromDomains),
+                            SpanId = self.data.session_id,
+                            Domain = vec![
+                                trc::Value::String(author_domain.as_ref().into()),
+                                trc::Value::String(other_domain.as_ref().into()),
+                            ],
+                        );
 
-                    return (&b"550 5.7.1 Multiple author domains in From header are not allowed.\r\n"[..])
-                        .into();
+                        return (&b"550 5.7.1 Multiple author domains in From header are not allowed.\r\n"[..])
+                            .into();
+                    }
+
+                    if parsed_message.all_from().next().is_none() {
+                        trc::event!(
+                            Smtp(SmtpEvent::MessageParseFailed),
+                            SpanId = self.data.session_id,
+                            Reason = "Missing From header.",
+                        );
+
+                        return (&b"550 5.7.1 Missing author address in From header.\r\n"[..])
+                            .into();
+                    }
+
+                    if parsed_message.all_from().any(|list| {
+                        list.mailboxes()
+                            .any(|mailbox| mailbox.address().is_some() || mailbox.name().is_none())
+                    }) {
+                        trc::event!(
+                            Smtp(SmtpEvent::MessageParseFailed),
+                            SpanId = self.data.session_id,
+                            Reason = "Invalid author address in From header.",
+                        );
+
+                        return (&b"550 5.7.1 Invalid author address in From header.\r\n"[..])
+                            .into();
+                    }
                 }
 
                 let dmarc_result = dmarc_output.result();
@@ -640,6 +669,7 @@ impl<T: SessionStream> Session<T> {
                         Reason = "Message discarded due to excessive spam score.",
                     );
 
+                    self.state = State::Accepted(message_id);
                     self.data.messages_sent += 1;
                     return (b"250 2.0.0 Message queued for delivery.\r\n"[..]).into();
                 }
@@ -672,6 +702,9 @@ impl<T: SessionStream> Session<T> {
                 }
             }
             Err(response) => {
+                if response.is_accepted() {
+                    self.state = State::Accepted(message_id);
+                }
                 return response.into_bytes();
             }
         };
@@ -688,25 +721,16 @@ impl<T: SessionStream> Session<T> {
                 }
             }
             Err(response) => {
+                if response.is_accepted() {
+                    self.state = State::Accepted(message_id);
+                }
                 return response.into_bytes();
             }
         };
 
         // Apply modifications
-        let needs_arrival_envelope = has_dkim2_fields && dkim2_output.is_none();
-        let mut arrival_envelope = None;
-        if needs_arrival_envelope
-            && modifications.iter().any(|modification| {
-                matches!(
-                    modification,
-                    Modification::ChangeFrom { .. }
-                        | Modification::AddRcpt { .. }
-                        | Modification::DeleteRcpt { .. }
-                )
-            })
-        {
-            arrival_envelope = Some(ArrivalEnvelope::capture(&self.data));
-        }
+        let arrival_envelope = (has_dkim2_fields && dkim2_output.is_none())
+            .then(|| ArrivalEnvelope::capture(&self.data));
         let mut edited_message = if !modifications.is_empty() {
             self.data
                 .apply_milter_modifications(modifications, &auth_message)
@@ -803,6 +827,7 @@ impl<T: SessionStream> Session<T> {
                     return message.as_bytes().to_vec().into();
                 }
                 ScriptResult::Discard => {
+                    self.state = State::Accepted(message_id);
                     return (b"250 2.0.0 Message queued for delivery.\r\n"[..]).into();
                 }
             };
@@ -819,12 +844,6 @@ impl<T: SessionStream> Session<T> {
                         }
                     }
                     ScriptModification::SetEnvelope { name, value } => {
-                        if needs_arrival_envelope
-                            && arrival_envelope.is_none()
-                            && matches!(name, Envelope::From | Envelope::To)
-                        {
-                            arrival_envelope = Some(ArrivalEnvelope::capture(&self.data));
-                        }
                         self.data.apply_envelope_modification(name, value);
                     }
                 }
@@ -833,7 +852,6 @@ impl<T: SessionStream> Session<T> {
 
         // Build message
         let mail_from = self.data.mail_from.as_ref().unwrap();
-        let arrival_envelope = arrival_envelope.filter(|arrival| !arrival.is_current(&self.data));
         let rcpt_to = std::mem::take(&mut self.data.rcpt_to);
         let source = if !self.is_authenticated() {
             let dmarc_pass = dmarc_result.is_some_and(|result| result == DmarcResult::Pass);
@@ -852,9 +870,17 @@ impl<T: SessionStream> Session<T> {
         } else {
             MessageSource::Authenticated
         };
+        let has_verified_return_path = self.data.spf_mail_from.as_ref().is_some_and(|spf| {
+            matches!(spf.result(), SpfResult::Pass)
+                && !mail_from.address.is_empty()
+                && spf.domain().eq_ignore_ascii_case(&mail_from.domain)
+        });
         let mut message = self
             .build_message(mail_from, rcpt_to, source, message_id, self.data.session_id)
             .await;
+        if has_verified_return_path {
+            message.message.flags |= FROM_VERIFIED_RETURN_PATH;
+        }
 
         // Add Return-Path
         if self.eval_if(&dc.add_return_path).await.unwrap_or(true) {
@@ -884,31 +910,18 @@ impl<T: SessionStream> Session<T> {
             .server
             .eval_signers(&ac.dkim.sign, self, self.data.session_id)
             .await;
-        let dkim2_proof = if dkim2_output.is_none() {
-            match &arrival_envelope {
-                Some(arrival) => {
-                    self.server
-                        .dkim2_signing_proof(
-                            dkim_signers.as_deref(),
-                            &auth_message,
-                            &arrival.mail_from,
-                            &arrival.rcpt_to,
-                        )
-                        .await
-                }
-                None => {
-                    self.server
-                        .dkim2_signing_proof(
-                            dkim_signers.as_deref(),
-                            &auth_message,
-                            &mail_from.address,
-                            message.message.recipients.iter().map(|rcpt| rcpt.address()),
-                        )
-                        .await
-                }
+        let dkim2_proof = match &arrival_envelope {
+            Some(arrival) => {
+                self.server
+                    .dkim2_signing_proof(
+                        dkim_signers.as_deref(),
+                        &auth_message,
+                        &arrival.mail_from,
+                        &arrival.rcpt_to,
+                    )
+                    .await
             }
-        } else {
-            None
+            None => None,
         };
         let dkim2_verified = dkim2_output.as_ref().or(dkim2_proof.as_ref());
         let quotas = self.server.queue_quotas(&message).await;
@@ -956,6 +969,13 @@ impl<T: SessionStream> Session<T> {
         let created = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
+        let smtputf8 = if !mail_from.address.is_ascii()
+            || rcpt_to.iter().any(|rcpt| !rcpt.address.is_ascii())
+        {
+            MAIL_SMTPUTF8
+        } else {
+            0
+        };
         let mut message = Message {
             created,
             return_path: mail_from
@@ -963,7 +983,7 @@ impl<T: SessionStream> Session<T> {
                 .to_lowercase_address(false)
                 .into_boxed_str(),
             recipients: Vec::with_capacity(rcpt_to.len()),
-            flags: mail_from.flags | source.flags(),
+            flags: mail_from.flags | source.flags() | smtputf8,
             priority: self.data.priority,
             size: 0,
             env_id: mail_from.dsn_info.as_deref().map(Box::from),
@@ -972,7 +992,7 @@ impl<T: SessionStream> Session<T> {
             received_from_ip: self.data.remote_ip,
             received_via_port: self.data.local_port,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_ids: Default::default(),
             // SPDX-SnippetEnd
@@ -1215,36 +1235,26 @@ fn conflicting_author_domains<'m>(
 }
 
 struct ArrivalEnvelope {
-    mail_from: String,
-    rcpt_to: Vec<String>,
+    mail_from: Box<str>,
+    rcpt_to: Vec<Box<str>>,
 }
 
 impl ArrivalEnvelope {
     fn capture(data: &SessionData) -> Self {
+        let mut rcpt_to: Vec<Box<str>> = Vec::new();
+        for rcpt in &data.rcpt_to {
+            if rcpt_to.last() != Some(&rcpt.received) {
+                rcpt_to.push(rcpt.received.clone());
+            }
+        }
         ArrivalEnvelope {
             mail_from: data
                 .mail_from
                 .as_ref()
-                .map(|mail_from| mail_from.address.clone())
+                .map(|mail_from| mail_from.received.clone())
                 .unwrap_or_default(),
-            rcpt_to: data
-                .rcpt_to
-                .iter()
-                .map(|rcpt| rcpt.address.clone())
-                .collect(),
+            rcpt_to,
         }
-    }
-
-    fn is_current(&self, data: &SessionData) -> bool {
-        data.mail_from
-            .as_ref()
-            .map_or("", |mail_from| mail_from.address.as_str())
-            == self.mail_from
-            && self
-                .rcpt_to
-                .iter()
-                .map(String::as_str)
-                .eq(data.rcpt_to.iter().map(|rcpt| rcpt.address.as_str()))
     }
 }
 

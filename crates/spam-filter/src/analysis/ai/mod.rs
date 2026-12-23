@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -13,8 +13,11 @@ pub mod verdict;
 use crate::{AiGate, SpamFilterContext, analysis::score::ScoreAccumulator};
 use common::{
     Server,
-    ai::{AI_TAG_ERROR, AiCallOptions, AiError, AiVerdict, SpamAiConfig, SpamAiMode},
-    config::mailstore::spamfilter::SpamFilterAction,
+    ai::{AiCallOptions, AiError, AiVerdict},
+    config::{
+        mailstore::spamfilter::SpamFilterAction,
+        runtime::{AI_TAG_ERROR, SpamAiConfig, SpamAiMode},
+    },
 };
 use compact_str::CompactString;
 use facts::MessageFacts;
@@ -44,7 +47,7 @@ impl SpamFilterAnalyzeAi for Server {
         ctx: &mut SpamFilterContext<'_>,
         acc: &mut ScoreAccumulator,
     ) {
-        let Some(config) = self.core.spam_ai.as_deref() else {
+        let Some(config) = self.core.runtime.spam_ai.as_deref() else {
             return;
         };
 

@@ -6,15 +6,29 @@
 
 import { useAccountStore } from '@/stores/accountStore';
 import { useSchemaStore } from '@/stores/schemaStore';
-import { canAccessView, createPermissionCheckers, type ObjectAction, type PermissionCheckers } from '@/lib/permissions';
+import { selectActiveAccount, useAuthStore } from '@/stores/authStore';
+import {
+    canAccessView,
+    createPermissionCheckers,
+    sharedAccountDeniedPermissions,
+    type ObjectAction,
+    type PermissionCheckers,
+} from '@/lib/permissions';
 
 export function usePermissionCheckers(): PermissionCheckers {
     const permissions = useAccountStore((s) => s.permissions);
-    return createPermissionCheckers(permissions);
+    const schema = useSchemaStore((s) => s.schema);
+    const active = useAuthStore(selectActiveAccount);
+    const shared = active !== null && !active.isPersonal;
+    return createPermissionCheckers(
+        permissions,
+        shared && schema ? sharedAccountDeniedPermissions(schema, active.capabilities) : undefined,
+    );
 }
 
 export function useHasObjectPermission(permissionPrefix: string | null | undefined, action: ObjectAction): boolean {
-    return useAccountStore((s) => !!permissionPrefix && s.permissions.includes(`${permissionPrefix}${action}`));
+    const { hasObjectPermission } = usePermissionCheckers();
+    return !!permissionPrefix && hasObjectPermission(permissionPrefix, action);
 }
 
 export function useCanAccess(viewName: string | null | undefined, action: ObjectAction = 'Get'): boolean {

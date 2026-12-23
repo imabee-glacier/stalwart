@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -412,16 +412,6 @@ pub fn validate_public_client_metadata(
             ));
         }
     }
-    if request
-        .grant_types
-        .iter()
-        .any(|grant| grant == GRANT_TYPE_DEVICE_CODE)
-    {
-        return Err(ClientRegistrationError::invalid_client_metadata(
-            "The device_code grant is not available to dynamically registered clients.",
-        ));
-    }
-
     Ok(())
 }
 

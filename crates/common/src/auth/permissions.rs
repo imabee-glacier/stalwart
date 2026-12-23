@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -12,7 +12,9 @@ use ahash::AHashSet;
 use registry::{
     schema::{
         enums::Permission,
-        structs::{self, Account, PermissionsList, UserRoles},
+        structs::{
+            self, Account, GroupAccount, PermissionsList, ResourceAccount, UserAccount, UserRoles,
+        },
     },
     types::EnumImpl,
 };
@@ -46,7 +48,7 @@ impl Server {
         permissions: &structs::Permissions,
         role_ids: &[Id],
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         tenant_id: Option<u32>,
         // SPDX-SnippetEnd
@@ -69,40 +71,70 @@ impl Server {
         }
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
 
-        {
-            if let Some(tenant_id) = tenant_id {
-                {
-                    // Limit tenant permissions
-                    let tenant = self.tenant(tenant_id).await.caused_by(trc::location!())?;
-                    let (mut tenant_permissions, tenant_roles) =
-                        if let Some(permissions) = &tenant.permissions {
-                            if permissions.merge {
-                                ((**permissions).clone(), tenant.id_roles.as_slice())
-                            } else {
-                                ((**permissions).clone(), &[][..])
-                            }
-                        } else {
-                            (PermissionsGroup::default(), tenant.id_roles.as_slice())
-                        };
-                    if !tenant_roles.is_empty() {
-                        tenant_permissions = self
-                            .add_role_permissions(tenant_permissions, tenant_roles.iter().copied())
-                            .await
-                            .caused_by(trc::location!())?
+        if let Some(tenant_id) = tenant_id {
+            // Limit tenant permissions
+            let tenant = self.tenant(tenant_id).await.caused_by(trc::location!())?;
+            let (mut tenant_permissions, tenant_roles) =
+                if let Some(permissions) = &tenant.permissions {
+                    if permissions.merge {
+                        ((**permissions).clone(), tenant.id_roles.as_slice())
+                    } else {
+                        ((**permissions).clone(), &[][..])
                     }
-
-                    permissions.restrict(&tenant_permissions);
-                    permissions.disabled.set(Permission::Impersonate as usize);
-                }
+                } else {
+                    (PermissionsGroup::default(), tenant.id_roles.as_slice())
+                };
+            if !tenant_roles.is_empty() {
+                tenant_permissions = self
+                    .add_role_permissions(tenant_permissions, tenant_roles.iter().copied())
+                    .await
+                    .caused_by(trc::location!())?
             }
+
+            permissions.restrict(&tenant_permissions);
+            permissions.disabled.set(Permission::Impersonate as usize);
         }
 
         // SPDX-SnippetEnd
 
         Ok(permissions)
+    }
+
+    pub async fn user_account_permissions(
+        &self,
+        account: &UserAccount,
+    ) -> trc::Result<Permissions> {
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        let tenant_id = account.member_tenant_id.map(|t| t.id() as u32);
+        // SPDX-SnippetEnd
+        let role_ids = match &account.roles {
+            UserRoles::User => self.core.network.security.default_role_ids_user.as_slice(),
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            UserRoles::Admin if tenant_id.is_some() => self
+                .core
+                .network
+                .security
+                .default_role_ids_tenant
+                .as_slice(),
+            // SPDX-SnippetEnd
+            UserRoles::Admin => self.core.network.security.default_role_ids_admin.as_slice(),
+            UserRoles::Custom(custom_roles) => custom_roles.role_ids.as_slice(),
+        };
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        let permissions = self
+            .effective_permissions(&account.permissions, role_ids, tenant_id)
+            .await?;
+        // SPDX-SnippetEnd
+        Ok(permissions.finalize())
     }
 
     pub async fn can_set_permissions(
@@ -116,7 +148,7 @@ impl Server {
                 match &account.roles {
                     UserRoles::User => self.core.network.security.default_role_ids_user.as_slice(),
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     UserRoles::Admin if access_token.tenant_id().is_some() => self
                         .core
@@ -131,24 +163,27 @@ impl Server {
                     UserRoles::Custom(custom_roles) => custom_roles.role_ids.as_slice(),
                 },
             ),
-            Account::Group(account) => (
-                &account.permissions,
-                account
-                    .roles
+            Account::Group(GroupAccount {
+                permissions, roles, ..
+            })
+            | Account::Resource(ResourceAccount {
+                permissions, roles, ..
+            }) => (
+                permissions,
+                roles
                     .role_ids()
                     .unwrap_or(self.core.network.security.default_role_ids_group.as_slice()),
             ),
         };
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = match account {
             Account::User(account) => account.member_tenant_id.map(|t| t.document_id()),
             Account::Group(account) => account.member_tenant_id.map(|t| t.document_id()),
+            Account::Resource(account) => account.member_tenant_id.map(|t| t.document_id()),
         };
-
         let permissions = self
             .effective_permissions(permissions, role_ids, tenant_id)
             .await?;
@@ -204,7 +239,7 @@ pub struct DefaultPermissions {
     pub user: Vec<Permission>,
     pub group: Vec<Permission>,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub tenant: Vec<Permission>,
     // SPDX-SnippetEnd
@@ -254,7 +289,7 @@ impl Default for DefaultPermissions {
             user: Default::default(),
             group: Default::default(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant: Default::default(),
             // SPDX-SnippetEnd
@@ -267,14 +302,13 @@ impl Default for DefaultPermissions {
                     default.user.push(permission);
                     default.superuser.push(permission);
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
-
                     default.tenant.push(permission);
                     // SPDX-SnippetEnd
                 }
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
                 Permission::InteractAi => {
                     default.user.push(permission);
@@ -288,19 +322,39 @@ impl Default for DefaultPermissions {
                     default.superuser.push(permission);
                 }
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
                 Permission::LiveMetrics | Permission::LiveTracing => {
                     default.superuser.push(permission);
                 }
                 // SPDX-SnippetEnd
-                Permission::SysSymmetricKeyDestroy => {}
-                Permission::FetchAnyBlob | Permission::LiveDeliveryTest => {
+                Permission::CalendarBookingManageTemplates => {
                     default.superuser.push(permission);
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
-
+                    default.tenant.push(permission);
+                    // SPDX-SnippetEnd
+                }
+                Permission::SysVideoProviderGet | Permission::SysVideoProviderQuery => {
+                    default.user.push(permission);
+                    default.group.push(permission);
+                    default.superuser.push(permission);
+                    // SPDX-SnippetBegin
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                    // SPDX-License-Identifier: AGPL-3.0-only
+                    default.tenant.push(permission);
+                    // SPDX-SnippetEnd
+                }
+                Permission::SysSymmetricKeyDestroy => {}
+                Permission::FetchAnyBlob => {
+                    default.superuser.push(permission);
+                }
+                Permission::LiveDeliveryTest => {
+                    default.superuser.push(permission);
+                    // SPDX-SnippetBegin
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                    // SPDX-License-Identifier: AGPL-3.0-only
                     default.tenant.push(permission);
                     // SPDX-SnippetEnd
                 }
@@ -318,7 +372,13 @@ impl Default for DefaultPermissions {
                     } else if name.starts_with("sysMaskedEmail")
                         || name.starts_with("sysArchivedItem")
                         || name.starts_with("sysAccountSettings")
+                        || name.starts_with("sysCalendarSettings")
                         || name.starts_with("sysPublicKey")
+                        || name.starts_with("sysMailRule")
+                        || name.starts_with("sysBlockedSender")
+                        || name.starts_with("sysSafeSender")
+                        || name.starts_with("sysBooking")
+                        || name.starts_with("sysPoll")
                         || (name.starts_with("sysSpamTrainingSample") && !name.contains("Create"))
                     {
                         default.user.push(permission);
@@ -327,6 +387,7 @@ impl Default for DefaultPermissions {
                     } else if name.starts_with("sysAccountPassword")
                         || name.starts_with("sysApiKey")
                         || name.starts_with("sysAppPassword")
+                        || name.starts_with("sysPasskey")
                         || name.starts_with("sysOAuthGrant")
                     {
                         default.user.push(permission);
@@ -341,11 +402,11 @@ impl Default for DefaultPermissions {
                         || name.starts_with("sysExternalReport")
                         || name.starts_with("sysDnsServer")
                         || name.starts_with("sysQueuedMessage")
+                        || name.starts_with("sysVideoProvider")
                     {
                         // SPDX-SnippetBegin
-                        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                         // SPDX-License-Identifier: AGPL-3.0-only
-
                         default.tenant.push(permission);
                         // SPDX-SnippetEnd
                         default.superuser.push(permission);
@@ -400,7 +461,7 @@ pub trait BuildPermissions {
 
 impl BuildPermissions for Permissions {
     /// Builds a permission set, dropping reserved IDs of removed features
-    /// (such as POP3) that may still be present in stored roles.
+    /// (such as POP3 or retired Enterprise permissions) that may still be present in stored roles.
     fn from_permission(list: &[Permission]) -> Permissions {
         let mut permission = Permissions::default();
         for p in list.iter().filter(|p| !p.is_retired()) {

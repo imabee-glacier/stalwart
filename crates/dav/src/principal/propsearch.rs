@@ -1,20 +1,23 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use super::propfind::PrincipalPropFind;
 use common::{Server, auth::AccessToken};
-use dav_proto::schema::{
-    property::{DavProperty, PrincipalProperty, WebDavProperty},
-    request::{FilterTest, PrincipalPropertySearch, PropFind},
-    response::MultiStatus,
+use dav_proto::{
+    Return,
+    schema::{
+        property::{DavProperty, PrincipalProperty, WebDavProperty},
+        request::{FilterTest, PrincipalPropertySearch, PropFind},
+        response::MultiStatus,
+    },
 };
 use groupware::strip_mailto_scheme;
 use http_proto::HttpResponse;
 use hyper::StatusCode;
-use registry::schema::prelude::{ObjectType, Permission, Property};
+use registry::schema::prelude::{AccountType, ObjectType, Permission, Property, ResourceKind};
 use store::{registry::RegistryQuery, roaring::RoaringBitmap};
 use trc::AddContext;
 use types::collection::Collection;
@@ -79,6 +82,7 @@ impl PrincipalPropSearch for Server {
                     Collection::Principal,
                     ids.into_iter(),
                     &request,
+                    Return::Default,
                     &mut response,
                 )
                 .await?;
@@ -106,9 +110,8 @@ impl PrincipalPropSearch for Server {
                         .caused_by(trc::location!())?
                     {
                         // SPDX-SnippetBegin
-                        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                         // SPDX-License-Identifier: AGPL-3.0-only
-
                         let is_allowed = access_token.tenant_id().is_none()
                             || self
                                 .account(account_id)
@@ -117,7 +120,6 @@ impl PrincipalPropSearch for Server {
                                 .id_tenant
                                 == access_token.tenant_id();
                         // SPDX-SnippetEnd
-
                         if is_allowed {
                             matches.insert(account_id);
                         }
@@ -125,6 +127,30 @@ impl PrincipalPropSearch for Server {
                     return Ok(matches);
                 }
                 address
+            }
+            DavProperty::Principal(PrincipalProperty::CalendarUserType) => {
+                let Some((property, value)) = hashify::map_ignore_case!(
+                    text.trim().as_bytes(),
+                    (Property, u16),
+                    b"INDIVIDUAL" => (Property::Type, AccountType::User as u16),
+                    b"GROUP" => (Property::Type, AccountType::Group as u16),
+                    b"ROOM" => (Property::Kind, ResourceKind::Room as u16),
+                    b"RESOURCE" => (Property::Kind, ResourceKind::Equipment as u16),
+                ) else {
+                    return Ok(RoaringBitmap::new());
+                };
+                let query = RegistryQuery::new(ObjectType::Account);
+                // SPDX-SnippetBegin
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                // SPDX-License-Identifier: AGPL-3.0-only
+                let query = query.with_tenant(access_token.tenant_id());
+                // SPDX-SnippetEnd
+                return self
+                    .registry()
+                    .query::<RoaringBitmap>(query.equal(*property, *value))
+                    .await
+                    .caused_by(trc::location!())
+                    .map_err(Into::into);
             }
             _ => return Ok(RoaringBitmap::new()),
         };
@@ -135,9 +161,8 @@ impl PrincipalPropSearch for Server {
 
         let query = RegistryQuery::new(ObjectType::Account);
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let query = query.with_tenant(access_token.tenant_id());
         // SPDX-SnippetEnd
         self.registry()

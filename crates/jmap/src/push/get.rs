@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -120,6 +120,19 @@ impl PushSubscriptionFetch for Server {
                             PushSubscriptionProperty::DeviceClientId,
                             &push.device_client_id,
                         );
+                    }
+                    PushSubscriptionProperty::VerificationCode => {
+                        if push.verified {
+                            result.insert_unchecked(
+                                PushSubscriptionProperty::VerificationCode,
+                                &push.verification_code,
+                            );
+                        } else {
+                            result.insert_unchecked(
+                                PushSubscriptionProperty::VerificationCode,
+                                Value::Null,
+                            );
+                        }
                     }
                     PushSubscriptionProperty::Types => {
                         let mut types = Vec::new();

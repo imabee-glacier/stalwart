@@ -69,13 +69,15 @@ it remains set.
 ### Options
 
 ```text
-sudo sh install.sh [--fdb] [PREFIX]
+sudo sh install.sh [PREFIX]
 ```
 
 | Option   | Effect                                                         |
 | -------- | -------------------------------------------------------------- |
-| `--fdb`  | Install the FoundationDB build (Linux x86-64 and AArch64).     |
 | `PREFIX` | Install everything under one directory instead of FHS paths.   |
+
+Native FoundationDB support is compiled into the standard binary on all
+platforms; no separate `--fdb` build is needed.
 
 Default locations:
 
@@ -132,7 +134,7 @@ docker run -d --name stalwart \
 docker logs stalwart 2>&1 | grep -A8 'bootstrap mode'
 ```
 
-Tags: `latest`, `v1`, `v1.0`, and each release such as `v1.0.4`. Append
+Tags: `latest`, `v1`, `v1.3`, and each release such as `v1.3.2`. Append
 `-alpine` (for example `latest-alpine`) for the musl-based Alpine image. Images
 are signed with Cosign and carry a build attestation:
 

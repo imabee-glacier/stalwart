@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -328,6 +328,19 @@ permission_scopes!(
         SysSpamTrainingSampleCreate,
         SysSpamTrainingSampleDestroy,
         SysSpamTrainingSampleQuery,
+        SysMailRuleGet,
+        SysMailRuleCreate,
+        SysMailRuleUpdate,
+        SysMailRuleDestroy,
+        SysMailRuleQuery,
+        SysBlockedSenderGet,
+        SysBlockedSenderCreate,
+        SysBlockedSenderDestroy,
+        SysBlockedSenderQuery,
+        SysSafeSenderGet,
+        SysSafeSenderCreate,
+        SysSafeSenderDestroy,
+        SysSafeSenderQuery,
     ],
     OAuthScopes::CALENDARS => [
         CalendarAlarmsSend,
@@ -373,6 +386,10 @@ permission_scopes!(
         DavCalQuery,
         DavCalMultiGet,
         DavCalFreeBusyQuery,
+        CalendarBookingPublish,
+        CalendarBookingManageTemplates,
+        CalendarPollPublicLink,
+        CalendarPollInvite,
     ],
     OAuthScopes::INTEROPERABLE => [
         JmapPushSubscriptionGet,
@@ -473,6 +490,11 @@ permission_scopes!(
         SysApiKeyUpdate,
         SysApiKeyDestroy,
         SysApiKeyQuery,
+        SysPasskeyGet,
+        SysPasskeyCreate,
+        SysPasskeyUpdate,
+        SysPasskeyDestroy,
+        SysPasskeyQuery,
         SysOAuthGrantGet,
         SysOAuthGrantDestroy,
         SysOAuthGrantQuery,
@@ -480,23 +502,45 @@ permission_scopes!(
     OAuthScopes::SETTINGS => [
         SysAccountSettingsGet,
         SysAccountSettingsUpdate,
+        SysCalendarSettingsGet,
+        SysCalendarSettingsUpdate,
+        SysVideoProviderGet,
+        SysVideoProviderQuery,
         SysPublicKeyGet,
         SysPublicKeyCreate,
         SysPublicKeyUpdate,
         SysPublicKeyDestroy,
         SysPublicKeyQuery,
-    ],
-    // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-    // SPDX-License-Identifier: AGPL-3.0-only
-    OAuthScopes::SETTINGS => [
         SysMaskedEmailGet,
         SysMaskedEmailCreate,
         SysMaskedEmailUpdate,
         SysMaskedEmailDestroy,
         SysMaskedEmailQuery,
+        SysBookingProfileGet,
+        SysBookingProfileUpdate,
+        SysBookingPageGet,
+        SysBookingPageCreate,
+        SysBookingPageUpdate,
+        SysBookingPageDestroy,
+        SysBookingPageQuery,
+        SysBookingSlotGet,
+        SysBookingSlotQuery,
+        SysBookingGet,
+        SysBookingCreate,
+        SysBookingUpdate,
+        SysBookingDestroy,
+        SysBookingQuery,
+        SysPollGet,
+        SysPollCreate,
+        SysPollUpdate,
+        SysPollDestroy,
+        SysPollQuery,
+        SysPollResponseGet,
+        SysPollResponseCreate,
+        SysPollResponseUpdate,
+        SysPollResponseDestroy,
+        SysPollResponseQuery,
     ],
-    // SPDX-SnippetEnd
 );
 
 const fn insert_scoped(

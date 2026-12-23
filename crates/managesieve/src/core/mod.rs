@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -285,7 +285,9 @@ impl SerializeResponse for trc::Error {
                 }
                 trc::EventType::Store(_) => Some(ResponseCode::TryLater.as_str()),
                 trc::EventType::Limit(trc::LimitEvent::Quota) => Some(ResponseCode::Quota.as_str()),
-                trc::EventType::Limit(_) => Some(ResponseCode::TryLater.as_str()),
+                trc::EventType::Limit(_) | trc::EventType::Auth(trc::AuthEvent::Unavailable) => {
+                    Some(ResponseCode::TryLater.as_str())
+                }
                 _ => None,
             })
         {

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -93,6 +93,10 @@ fn extend_wide(text: &str, from: usize) -> WideStop {
         len: 0,
         has_upper,
     }
+}
+
+pub fn has_alnum_run(text: &str) -> bool {
+    next_alnum_run(text, 0).is_some()
 }
 
 #[inline(always)]

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -7,11 +7,9 @@
 use crate::{Server, auth::AccountCache, storage::ObjectQuota};
 use registry::{schema::enums::StorageQuota, types::EnumImpl};
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use crate::storage::TenantQuota;
-
 use registry::schema::enums::TenantStorageQuota;
 // SPDX-SnippetEnd
 use store::{
@@ -35,9 +33,8 @@ impl Server {
             .add_context(|err| err.caused_by(trc::location!()).account_id(account_id))
     }
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub async fn get_used_quota_tenant(&self, tenant_id: u32) -> trc::Result<i64> {
         self.core
             .storage
@@ -65,9 +62,8 @@ impl Server {
         }
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         self.has_available_tenant_quota(account, item_size).await?;
         // SPDX-SnippetEnd
 
@@ -75,9 +71,8 @@ impl Server {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub async fn has_available_tenant_quota(
         &self,
         account: &AccountCache,
@@ -145,18 +140,16 @@ impl Server {
         }
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         self.limit_tenant_budget(account, &mut budget).await?;
         // SPDX-SnippetEnd
         Ok(budget)
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub async fn tenant_quota_budget(
         &self,
         account: &AccountCache,
@@ -336,9 +329,8 @@ impl ObjectQuota {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 impl TenantQuota {
     #[inline(always)]
     pub fn set(&mut self, item: TenantStorageQuota, max: u32) {
@@ -354,17 +346,16 @@ impl TenantQuota {
 
 impl Default for ObjectQuota {
     fn default() -> Self {
-        Self([u32::MAX; StorageQuota::COUNT - 1])
+        Self([u32::MAX; StorageQuota::COUNT])
     }
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 impl Default for TenantQuota {
     fn default() -> Self {
-        Self([u32::MAX; TenantStorageQuota::COUNT - 1])
+        Self([u32::MAX; TenantStorageQuota::COUNT])
     }
 }
 // SPDX-SnippetEnd

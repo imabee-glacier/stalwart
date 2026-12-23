@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -38,6 +38,10 @@ pub enum PushEvent {
         account_id: u32,
         broadcast: bool,
     },
+    AccessChanged {
+        account_ids: Vec<u32>,
+    },
+    AccessChangedAll,
     Stop,
 }
 
@@ -148,18 +152,19 @@ pub enum CacheInvalidation {
     Account(u32),
     DkimSignature(u32),
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Tenant(u32),
     // SPDX-SnippetEnd
     Role(u32),
     List(u32),
-    DomainLogo(u32),
+    DomainBrand(u32),
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-    TenantLogo(u32),
+    TenantBrand(u32),
     // SPDX-SnippetEnd
+    Branding,
     EmailNegative {
         domain_id: u32,
         local_part_hash: u32,
@@ -247,6 +252,7 @@ pub enum QueueEventStatus {
     Completed,
     Locked,
     Deferred,
+    Failed,
 }
 
 #[derive(Debug)]
@@ -321,6 +327,15 @@ impl TrainTaskController {
 impl BroadcastEvent {
     pub fn reload(object: ObjectType) -> Self {
         BroadcastEvent::RegistryChange(RegistryChange::Reload(object))
+    }
+}
+
+impl RegistryChange {
+    pub fn object(&self) -> ObjectType {
+        match self {
+            RegistryChange::Insert(id) | RegistryChange::Delete(id) => id.object(),
+            RegistryChange::Reload(object) => *object,
+        }
     }
 }
 

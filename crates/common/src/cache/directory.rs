@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -18,6 +18,11 @@ use registry::{
 };
 use std::sync::Arc;
 use store::registry::write::{RegistryWrite, RegistryWriteResult};
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+use registry::schema::enums::TenantStorageQuota;
+// SPDX-SnippetEnd
 use trc::AddContext;
 use types::id::Id;
 
@@ -60,9 +65,8 @@ impl Server {
                             .ctx(trc::Key::AccountId, account_id)
                     })?;
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 if domain.allows_scim_provisioning() {
                     return Account::from(current_account)
                         .into_user()
@@ -201,9 +205,8 @@ impl Server {
             }
             None => {
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 if domain.allows_scim_provisioning() {
                     return Err(trc::AuthEvent::Error
                         .into_err()
@@ -213,6 +216,8 @@ impl Server {
                         ))
                         .ctx(trc::Key::Domain, CompactString::from(domain.name())));
                 }
+                self.assert_can_provision(&domain, TenantStorageQuota::MaxAccounts)
+                    .await?;
                 // SPDX-SnippetEnd
 
                 let mut aliases = Vec::with_capacity(account.email_aliases.len());
@@ -252,7 +257,7 @@ impl Server {
                     description: account.description,
                     member_group_ids: member_group_ids.into(),
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     member_tenant_id: domain.id_tenant.map(Id::from),
                     // SPDX-SnippetEnd
@@ -309,7 +314,7 @@ impl Server {
                     .await
                     .caused_by(trc::location!())?
                 {
-                    Some(account) if !account.is_user_account() => Ok(account_id),
+                    Some(account) if account.is_group_account() => Ok(account_id),
                     Some(_) => Err(trc::AuthEvent::Error
                         .into_err()
                         .details("Account ID from directory does not correspond to a group account")
@@ -336,9 +341,8 @@ impl Server {
                             .ctx(trc::Key::AccountId, account_id)
                     })?;
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 if domain.allows_scim_provisioning() {
                     return if matches!(
                         &current_account.inner,
@@ -426,9 +430,8 @@ impl Server {
             }
             None => {
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-
                 if domain.allows_scim_provisioning() {
                     return Err(trc::AuthEvent::Error
                         .into_err()
@@ -438,6 +441,8 @@ impl Server {
                         ))
                         .ctx(trc::Key::Domain, CompactString::from(domain.name())));
                 }
+                self.assert_can_provision(&domain, TenantStorageQuota::MaxGroups)
+                    .await?;
                 // SPDX-SnippetEnd
 
                 let mut aliases = Vec::with_capacity(group.email_aliases.len());
@@ -465,7 +470,7 @@ impl Server {
                     created_at: UTCDateTime::now(),
                     description: group.description,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     member_tenant_id: domain.id_tenant.map(Id::from),
                     // SPDX-SnippetEnd
@@ -497,6 +502,33 @@ impl Server {
             }
         }
     }
+
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    async fn assert_can_provision(
+        &self,
+        domain: &DomainCache,
+        quota: TenantStorageQuota,
+    ) -> trc::Result<()> {
+        if let Some(tenant_id) = domain.id_tenant
+            && let Some(reached) = self
+                .tenant_quota_reached(tenant_id, quota)
+                .await
+                .caused_by(trc::location!())?
+        {
+            return Err(trc::AuthEvent::Error
+                .into_err()
+                .details(format!(
+                    "Account creation not possible: tenant quota of {} {} reached",
+                    reached.limit, reached.objects
+                ))
+                .ctx(trc::Key::Domain, CompactString::from(domain.name()))
+                .ctx(trc::Key::Limit, reached.limit));
+        }
+        Ok(())
+    }
+    // SPDX-SnippetEnd
 
     async fn validate_address<'x>(
         &self,

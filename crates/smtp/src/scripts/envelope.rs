@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -7,8 +7,9 @@
 use sieve::Envelope;
 use smtp_proto::{
     MAIL_BY_NOTIFY, MAIL_BY_RETURN, MAIL_BY_TRACE, MAIL_RET_FULL, MAIL_RET_HDRS, RCPT_NOTIFY_DELAY,
-    RCPT_NOTIFY_FAILURE, RCPT_NOTIFY_NEVER, RCPT_NOTIFY_SUCCESS,
+    RCPT_NOTIFY_FAILURE, RCPT_NOTIFY_NEVER, RCPT_NOTIFY_SUCCESS, address::EnvelopeAddress,
 };
+use std::mem;
 use utils::DomainPart;
 
 use crate::core::{SessionAddress, SessionData};
@@ -16,6 +17,12 @@ use email::message::delivery::ORCPT_ADDR_TYPE;
 
 impl SessionData {
     pub fn apply_envelope_modification(&mut self, envelope: Envelope, mut value: String) {
+        if matches!(envelope, Envelope::From | Envelope::To)
+            && !value.is_empty()
+            && EnvelopeAddress::parse(&value).is_none()
+        {
+            return;
+        }
         match envelope {
             Envelope::From => {
                 let (address, address_lcase, domain) = if value.contains('@') {
@@ -32,14 +39,7 @@ impl SessionData {
                     mail_from.address_lcase = address_lcase;
                     mail_from.domain = domain;
                 } else {
-                    self.mail_from = SessionAddress {
-                        address,
-                        address_lcase,
-                        domain,
-                        flags: 0,
-                        dsn_info: None,
-                    }
-                    .into();
+                    self.mail_from = SessionAddress::with_lcase(address, address_lcase).into();
                 }
             }
             Envelope::To => {
@@ -48,16 +48,14 @@ impl SessionData {
                     let domain = address_lcase.domain_part().into();
                     if let Some(rcpt_to) = self.rcpt_to.last_mut() {
                         rcpt_to.address = value;
-                        rcpt_to.address_lcase = address_lcase;
                         rcpt_to.domain = domain;
+                        let received = mem::replace(&mut rcpt_to.address_lcase, address_lcase);
+                        if received != rcpt_to.address_lcase {
+                            rcpt_to.mark_rewritten(received);
+                        }
                     } else {
-                        self.rcpt_to.push(SessionAddress {
-                            address: value,
-                            address_lcase,
-                            domain,
-                            flags: 0,
-                            dsn_info: None,
-                        });
+                        self.rcpt_to
+                            .push(SessionAddress::with_lcase(value, address_lcase));
                     }
                 }
             }

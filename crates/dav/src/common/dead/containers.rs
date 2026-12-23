@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -11,11 +11,9 @@ use common::{
     },
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use common::auth::AccountCache;
-
 use std::sync::Arc;
 // SPDX-SnippetEnd
 use store::{
@@ -46,7 +44,7 @@ pub(crate) struct ContainerWrites {
     account_id: u32,
     collection: Collection,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     owner: Option<Arc<AccountCache>>,
     // SPDX-SnippetEnd
@@ -123,7 +121,7 @@ impl ContainerWrites {
             account_id,
             collection,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             owner: None,
             // SPDX-SnippetEnd
@@ -166,28 +164,24 @@ impl ContainerWrites {
         batch: &mut BatchBuilder,
     ) -> trc::Result<()> {
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = self.owner(server).await?.id_tenant;
         // SPDX-SnippetEnd
         batch
             .with_account_id(self.account_id)
             .with_collection(self.collection);
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         entry.release(batch, tenant_id);
         // SPDX-SnippetEnd
-
         Ok(())
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     async fn owner(&mut self, server: &Server) -> trc::Result<&AccountCache> {
         match &mut self.owner {
             Some(owner) => Ok(owner),
@@ -210,15 +204,14 @@ impl ContainerWrites {
         batch: &mut BatchBuilder,
     ) -> trc::Result<()> {
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = self.owner(server).await?.id_tenant;
         // SPDX-SnippetEnd
         MetadataWrite {
             account_id: self.account_id,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_id,
             // SPDX-SnippetEnd

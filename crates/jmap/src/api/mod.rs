@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -21,6 +21,7 @@ use types::{id::Id, type_state::DataType};
 use utils::map::vec_map::VecMap;
 
 pub mod acl;
+pub mod attempt;
 pub mod auth;
 pub mod budget;
 pub mod event_source;
@@ -102,6 +103,14 @@ impl ToRequestError for trc::Error {
                 trc::JmapEvent::UnknownCapability => RequestError::unknown_capability(details),
                 trc::JmapEvent::NotJson => RequestError::not_json(details),
                 trc::JmapEvent::NotRequest => RequestError::not_request(details),
+                trc::JmapEvent::AccountNotFound => RequestError::blank(
+                    StatusCode::NOT_FOUND.as_u16(),
+                    "Account Not Found",
+                    details,
+                ),
+                trc::JmapEvent::AccountNotSupportedByMethod => {
+                    RequestError::blank(StatusCode::FORBIDDEN.as_u16(), "Forbidden", details)
+                }
                 _ => RequestError::invalid_parameters(),
             },
             trc::EventType::Limit(cause) => {
@@ -143,7 +152,7 @@ impl ToRequestError for trc::Error {
                         RequestError::unavailable().with_retry_after(MEMORY_RETRY_AFTER)
                     }
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     trc::LimitEvent::TenantQuota => RequestError::tenant_over_quota(),
                     // SPDX-SnippetEnd
@@ -195,6 +204,7 @@ impl ToRequestError for trc::Error {
                     }
                     err
                 }
+                trc::AuthEvent::Unavailable => RequestError::unavailable(),
                 _ => RequestError::unauthorized(),
             },
             trc::EventType::Security(cause) => match cause {
@@ -289,3 +299,8 @@ impl IntoPushObject for CalendarAlert {
         }
     }
 }
+
+#[cfg(all(test, stalwart_tests))]
+#[rustfmt::skip]
+#[path = "../../../../../stalwart-tests/unit/jmap/src/api/tests.rs"]
+mod tests;

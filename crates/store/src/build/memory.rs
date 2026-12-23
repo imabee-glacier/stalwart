@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -21,7 +21,7 @@ impl InMemoryStore {
                 }
                 Err(concat!(
                     "The local in-memory store cannot be used when a cluster coordinator ",
-                    "is configured, use a Redis in-memory store or disable the coordinator"
+                    "is configured, use a Stalwart Keep or Redis in-memory store or disable the coordinator"
                 )
                 .to_string())
             }
@@ -37,8 +37,14 @@ impl InMemoryStore {
             structs::InMemoryStore::RedisSentinel(redis_sentinel_store) => {
                 crate::backend::redis::RedisStore::open_sentinel(redis_sentinel_store).await
             }
+            #[cfg(feature = "keep")]
+            structs::InMemoryStore::Keep(keep_store) => {
+                crate::backend::keep::KeepStore::open(keep_store)
+                    .await
+                    .map(InMemoryStore::from)
+            }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             structs::InMemoryStore::Sharded(store) => {
                 crate::backend::composite::sharded_lookup::ShardedInMemory::open(store).await
@@ -55,4 +61,15 @@ impl InMemoryStore {
             }
         }
     }
+
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    pub fn downgrade_store(self) -> InMemoryStore {
+        match self {
+            InMemoryStore::Sharded(_) => InMemoryStore::default(),
+            other => other,
+        }
+    }
+    // SPDX-SnippetEnd
 }

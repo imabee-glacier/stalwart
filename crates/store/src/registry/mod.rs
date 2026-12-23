@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -23,9 +23,8 @@ use registry::{
     types::{EnumImpl, ObjectImpl, id::ObjectId},
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use registry::schema::structs::{ArchivedItem, Metric, Trace};
 // SPDX-SnippetEnd
 use types::id::Id;
@@ -69,7 +68,7 @@ pub struct RegistryPage<T> {
     pub position: Option<usize>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct RegistryFilter {
     pub property: Property,
     pub op: RegistryFilterOp,
@@ -93,7 +92,7 @@ pub enum RegistryFilterOp {
     TextMatch,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum RegistryFilterValue {
     String(String),
     Bytes(Vec<u8>),
@@ -149,9 +148,8 @@ impl Deserialize for SpamTrainingSample {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 impl Deserialize for ArchivedItem {
     fn deserialize(bytes: &[u8]) -> trc::Result<Self> {
         PickledStream::new(bytes)
@@ -236,9 +234,8 @@ impl Deserialize for ObjectIdVersioned {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 impl Deserialize for Trace {
     fn deserialize(bytes: &[u8]) -> trc::Result<Self> {
         PickledStream::new(bytes)

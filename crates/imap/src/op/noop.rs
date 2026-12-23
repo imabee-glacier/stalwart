@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -28,6 +28,7 @@ impl<T: SessionStream> Session<T> {
                 false,
                 ViewSync::Sync,
                 self.is_qresync || self.is_uidonly,
+                self.is_condstore || mailbox.is_condstore,
                 self.is_uidonly,
                 self.version.is_rev2(),
                 self.is_utf8,

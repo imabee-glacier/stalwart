@@ -1,15 +1,17 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 mod build;
+pub mod claim;
 pub mod object;
 pub mod presence;
 pub mod split;
 pub mod value;
 
+pub use claim::*;
 pub use object::*;
 pub use presence::*;
 pub use split::*;
@@ -30,7 +32,7 @@ pub enum RevokeCleanup {
 pub struct ObjectIndexBuilder<C, N> {
     changed_by: u32,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -52,7 +54,7 @@ impl<C, N> ObjectIndexBuilder<C, N> {
             current: None,
             changes: None,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_id: None,
             // SPDX-SnippetEnd
@@ -101,9 +103,8 @@ impl<C, N> ObjectIndexBuilder<C, N> {
 
     pub fn with_changed_by(mut self, ids: ChangedBy) -> Self {
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         {
             self.tenant_id = ids.tenant_id;
         }
@@ -113,9 +114,8 @@ impl<C, N> ObjectIndexBuilder<C, N> {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub fn with_tenant_id(mut self, tenant_id: Option<u32>) -> Self {
         self.tenant_id = tenant_id;
         self
@@ -135,9 +135,8 @@ impl<C: CurrentObject, N: SerializableObject> IntoOperations for ObjectIndexBuil
                 // Insertion
                 for item in changes.index_values() {
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
-
                     build_index(
                         batch,
                         item,
@@ -156,12 +155,14 @@ impl<C: CurrentObject, N: SerializableObject> IntoOperations for ObjectIndexBuil
                 for (current, change) in current.index_values().zip(changes.index_values()) {
                     if current != change
                         || (self.pending_id.is_some()
-                            && matches!(change, IndexValue::ParentProperty { .. }))
+                            && matches!(
+                                change,
+                                IndexValue::ParentProperty { .. } | IndexValue::Claim(_)
+                            ))
                     {
                         // SPDX-SnippetBegin
-                        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                         // SPDX-License-Identifier: AGPL-3.0-only
-
                         merge_index(
                             batch,
                             current,
@@ -194,9 +195,8 @@ impl<C: CurrentObject, N: SerializableObject> IntoOperations for ObjectIndexBuil
                 current.assert(batch);
                 for item in current.index_values() {
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
-
                     build_index(batch, item, self.changed_by, self.tenant_id, false, None);
                     // SPDX-SnippetEnd
                 }

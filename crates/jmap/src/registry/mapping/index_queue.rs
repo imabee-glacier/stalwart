@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -100,7 +100,10 @@ pub(crate) async fn index_queue_status_query(
             }
             Property::Partition => {
                 if matches!(op, RegistryFilterOp::Equal)
-                    && let Some(partition_) = value.as_str().and_then(|v| v.parse::<u32>().ok())
+                    && let Some(partition_) = value
+                        .as_str()
+                        .and_then(|v| v.parse::<u32>().ok())
+                        .or_else(|| value.as_u64().and_then(|v| u32::try_from(v).ok()))
                 {
                     partition = Some(partition_);
                     true
@@ -469,7 +472,7 @@ fn index_type(index: SearchIndex) -> Option<IndexType> {
         SearchIndex::Contacts => Some(IndexType::Contacts),
         SearchIndex::File => Some(IndexType::File),
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         SearchIndex::Tracing | SearchIndex::InMemory => Some(IndexType::Telemetry),
         // SPDX-SnippetEnd
@@ -483,7 +486,7 @@ fn search_index(index: IndexType) -> Option<SearchIndex> {
         IndexType::Contacts => Some(SearchIndex::Contacts),
         IndexType::File => Some(SearchIndex::File),
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         IndexType::Telemetry => Some(SearchIndex::Tracing),
         // SPDX-SnippetEnd

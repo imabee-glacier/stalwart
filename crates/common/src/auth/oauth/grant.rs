@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -31,20 +31,13 @@ use store::{
 use trc::AddContext;
 use types::id::Id;
 
+#[cfg(stalwart_tests)]
+pub static SESSION_TOKEN_RENEWALS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 pub const MAX_OAUTH_GRANTS: usize = 256;
 pub const RECOVERY_ADMIN_GRANT_ID: u64 = 1 << 62;
 const MAX_WRITE_ATTEMPTS: usize = 3;
-
-/// How long after a rotation the superseded refresh token is still honoured.
-///
-/// Rotation is two-phase: presenting generation `n` issues `n + 1` and marks
-/// the grant pending until `n + 1` is seen. If the response carrying `n + 1`
-/// is lost, the client retries with `n` and gets `n + 1` again. That retry is
-/// what this bounds. Without a bound, anyone else holding `n` could keep
-/// fetching `n + 1` for as long as the real client stayed quiet, and the two
-/// could then advance in lockstep without ever presenting a stale token,
-/// which is the only thing reuse detection notices. Past the window, `n` is
-/// treated as the replay it most likely is and the grant is revoked.
 pub const ROTATION_RETRY_WINDOW_SECS: u64 = 60;
 
 pub struct NewOAuthGrant<'x> {
@@ -76,8 +69,23 @@ pub enum GrantRotation {
 }
 
 impl StoredOAuthGrant {
+    fn from_object(id: u64, object: Option<Object>) -> Option<Self> {
+        object.and_then(|object| match object.inner {
+            ObjectInner::OAuthGrant(grant) => Some(StoredOAuthGrant {
+                id,
+                revision: object.revision,
+                grant,
+            }),
+            _ => None,
+        })
+    }
+
     pub fn account_id(&self) -> u32 {
         self.grant.account_id.document_id()
+    }
+
+    fn rotated_at(&self) -> u64 {
+        u64::try_from(self.grant.last_used_at.timestamp()).unwrap_or_default()
     }
 
     fn object_id(&self) -> ObjectId {
@@ -98,18 +106,15 @@ impl StoredOAuthGrant {
     fn rotation(&self, presented: u64, now: u64) -> RotationStep {
         let current = self.grant.generation;
         if presented == current {
-            if self.grant.pending {
-                let rotated_at = u64::try_from(self.grant.last_used_at.timestamp()).unwrap_or(0);
-                if now.saturating_sub(rotated_at) <= ROTATION_RETRY_WINDOW_SECS {
-                    RotationStep::Retry
-                } else {
-                    RotationStep::Replay
-                }
-            } else {
+            if !self.grant.pending {
                 RotationStep::Rotate {
                     stored: current,
                     next: current.saturating_add(1),
                 }
+            } else if now.saturating_sub(self.rotated_at()) <= ROTATION_RETRY_WINDOW_SECS {
+                RotationStep::Retry
+            } else {
+                RotationStep::Replay
             }
         } else if self.grant.pending && presented == current.saturating_add(1) {
             RotationStep::Rotate {
@@ -180,19 +185,18 @@ enum RotationStep {
 impl Server {
     pub async fn oauth_grant(&self, grant_id: u64) -> trc::Result<Option<StoredOAuthGrant>> {
         self.registry()
+            .get_fresh(ObjectId::new(ObjectType::OAuthGrant, Id::new(grant_id)))
+            .await
+            .caused_by(trc::location!())
+            .map(|object| StoredOAuthGrant::from_object(grant_id, object))
+    }
+
+    async fn oauth_grant_cached(&self, grant_id: u64) -> trc::Result<Option<StoredOAuthGrant>> {
+        self.registry()
             .get(ObjectId::new(ObjectType::OAuthGrant, Id::new(grant_id)))
             .await
             .caused_by(trc::location!())
-            .map(|object| {
-                object.and_then(|object| match object.inner {
-                    ObjectInner::OAuthGrant(grant) => Some(StoredOAuthGrant {
-                        id: grant_id,
-                        revision: object.revision,
-                        grant,
-                    }),
-                    _ => None,
-                })
-            })
+            .map(|object| StoredOAuthGrant::from_object(grant_id, object))
     }
 
     pub async fn oauth_grant_scope(
@@ -200,15 +204,15 @@ impl Server {
         grant_id: u64,
         account_id: u32,
     ) -> trc::Result<TokenScope> {
+        if account_id == RECOVERY_ADMIN_ID && grant_id == RECOVERY_ADMIN_GRANT_ID {
+            return Ok(TokenScope::Grant {
+                grant_id,
+                scopes: OAuthScopes::ALL,
+            });
+        }
         match self.oauth_grant(grant_id).await? {
             Some(stored) if stored.account_id() == account_id => {
                 Ok(TokenScope::from_grant(grant_id, &stored.grant))
-            }
-            None if account_id == RECOVERY_ADMIN_ID && grant_id == RECOVERY_ADMIN_GRANT_ID => {
-                Ok(TokenScope::Grant {
-                    grant_id,
-                    scopes: OAuthScopes::ALL,
-                })
             }
             _ => Err(trc::AuthEvent::TokenExpired
                 .into_err()
@@ -224,6 +228,7 @@ impl Server {
         remote_ip: StdIpAddr,
     ) -> trc::Result<AccessToken> {
         let account_id = access_token.account_id();
+        let epoch = self.inner.cache.grant_revocations.epoch();
         let inner = self.access_token(account_id).await?;
         let token_scope = match access_token.token_scope() {
             Some(TokenScope::Grant { grant_id, .. }) => {
@@ -231,7 +236,9 @@ impl Server {
             }
             token_scope => token_scope,
         };
-        AccessToken::renew(inner, access_token.credential_id(), token_scope, remote_ip)
+        access_token
+            .renew_session(inner, token_scope, remote_ip)
+            .map(|token| token.with_revocation_epoch(epoch))
     }
 
     pub async fn refresh_access_token(
@@ -239,17 +246,48 @@ impl Server {
         access_token: &AccessToken,
         remote_ip: StdIpAddr,
     ) -> trc::Result<Option<AccessToken>> {
+        if access_token.is_grant_revocation_pending(&self.inner.cache.grant_revocations) {
+            #[cfg(stalwart_tests)]
+            SESSION_TOKEN_RENEWALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return self
+                .renew_access_token(access_token, remote_ip)
+                .await
+                .map(Some);
+        }
         let inner = self.access_token(access_token.account_id()).await?;
-        if access_token.is_built_from(&inner) {
+        if access_token.is_built_from(&inner) && !access_token.has_expired() {
             Ok(None)
         } else {
-            AccessToken::renew(
-                inner,
-                access_token.credential_id(),
-                access_token.token_scope(),
-                remote_ip,
-            )
-            .map(Some)
+            #[cfg(stalwart_tests)]
+            SESSION_TOKEN_RENEWALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            access_token
+                .renew_session(inner, access_token.token_scope(), remote_ip)
+                .map(Some)
+        }
+    }
+
+    pub async fn assert_session_access(
+        &self,
+        access_token: &AccessToken,
+        remote_ip: StdIpAddr,
+    ) -> trc::Result<Option<AccessToken>> {
+        match self.refresh_access_token(access_token, remote_ip).await {
+            Ok(Some(renewed))
+                if renewed.effective_permissions() != access_token.effective_permissions() =>
+            {
+                Err(trc::SecurityEvent::Unauthorized
+                    .into_err()
+                    .account_id(access_token.account_id())
+                    .reason("Account permissions changed"))
+            }
+            Ok(renewed) => Ok(renewed),
+            Err(err) if matches!(err.as_ref(), trc::EventType::Auth(_)) => {
+                Err(trc::SecurityEvent::Unauthorized
+                    .into_err()
+                    .account_id(access_token.account_id())
+                    .caused_by(err))
+            }
+            Err(err) => Err(err),
         }
     }
 
@@ -311,7 +349,7 @@ impl Server {
 
         let mut grants = Vec::with_capacity(ids.len());
         for id in ids {
-            if let Some(stored) = self.oauth_grant(id.id()).await? {
+            if let Some(stored) = self.oauth_grant_cached(id.id()).await? {
                 grants.push(stored);
             }
         }
@@ -354,13 +392,17 @@ impl Server {
             .await
             .caused_by(trc::location!())?
         {
-            if self.oauth_grant(id.id()).await?.is_some_and(|stored| {
-                let grant = &stored.grant;
-                grant.client_id == client_id
-                    && grant.client_kind == client_kind
-                    && grant.last_used_at.timestamp() > idle_since
-                    && OAuthScopes::from_registry(grant.scopes.iter()).contains(scopes)
-            }) {
+            if self
+                .oauth_grant_cached(id.id())
+                .await?
+                .is_some_and(|stored| {
+                    let grant = &stored.grant;
+                    grant.client_id == client_id
+                        && grant.client_kind == client_kind
+                        && grant.last_used_at.timestamp() > idle_since
+                        && OAuthScopes::from_registry(grant.scopes.iter()).contains(scopes)
+                })
+            {
                 return Ok(true);
             }
         }
@@ -378,7 +420,7 @@ impl Server {
             .await
             .caused_by(trc::location!())?
         {
-            if let Some(stored) = self.oauth_grant(id.id()).await? {
+            if let Some(stored) = self.oauth_grant_cached(id.id()).await? {
                 self.delete_oauth_grant(stored, GrantDeletion::Unconditional, invalidator)
                     .await?;
             }
@@ -453,7 +495,7 @@ impl Server {
                             id: stored.id,
                             generation: stored.grant.generation.saturating_add(1),
                         },
-                        rotated_at: stored.grant.last_used_at.timestamp() as u64,
+                        rotated_at: stored.rotated_at(),
                     });
                 }
                 RotationStep::Rotate { stored, next } => (stored, next),

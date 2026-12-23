@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -9,17 +9,12 @@ use sieve::{FunctionMap, runtime::Variable};
 use super::PluginContext;
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use crate::ai::{AiCallOptions, AiRequest, OutputSpec};
-
 use compact_str::CompactString;
-
 use sieve::compiler::Number;
-
 use std::time::Instant;
-
 use trc::{AiEvent, SecurityEvent};
 // SPDX-SnippetEnd
 
@@ -29,7 +24,7 @@ pub fn register(plugin_id: u32, fnc_map: &mut FunctionMap) {
 
 pub async fn exec(ctx: PluginContext<'_>) -> trc::Result<Variable<'static>> {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
 
     if let (Variable::String(name), Variable::String(prompt)) =
@@ -44,7 +39,7 @@ pub async fn exec(ctx: PluginContext<'_>) -> trc::Result<Variable<'static>> {
             Number::Float(n) => n.clamp(0.0, 1.0) as f32,
         });
 
-        if ctx.access_token.is_none_or(|token| {
+        if let Some(model) = if ctx.access_token.is_none_or(|token| {
             use registry::schema::enums::Permission;
 
             if token.has_permission(Permission::InteractAi) {
@@ -60,8 +55,11 @@ pub async fn exec(ctx: PluginContext<'_>) -> trc::Result<Variable<'static>> {
                 );
                 false
             }
-        }) && let Some(model) = ctx.server.core.ai_model(name.as_ref())
-        {
+        }) {
+            ctx.server.core.ai_model(name.as_ref())
+        } else {
+            None
+        } {
             let time = Instant::now();
             match model
                 .send(

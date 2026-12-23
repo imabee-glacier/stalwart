@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -218,6 +218,7 @@ impl StoreTracer {
                                     | AuthEvent::Failed
                                     | AuthEvent::TooManyAttempts
                                     | AuthEvent::Error
+                                    | AuthEvent::Unavailable
                             )
                             | EventType::Sieve(_)
                             | EventType::Milter(_)
@@ -244,7 +245,7 @@ pub fn build_span_document(span_id: u64, trace: Trace) -> IndexDocument {
                     document.index_unsigned(TracingSearchField::QueueId, value);
                 }
                 (
-                    Key::From | Key::To | Key::Domain | Key::Hostname,
+                    Key::From | Key::To | Key::Domain | Key::Hostname | Key::AccountName,
                     TraceValue::String(TraceValueString { value }),
                 ) => {
                     keywords.insert(value);
@@ -279,3 +280,8 @@ pub fn build_span_document(span_id: u64, trace: Trace) -> IndexDocument {
 
     document
 }
+
+#[cfg(all(test, stalwart_tests))]
+#[rustfmt::skip]
+#[path = "../../../../../../stalwart-tests/unit/common/src/telemetry/tracers/store/tests.rs"]
+mod tests;
