@@ -7,3 +7,6 @@ CXXFLAGS_aarch64_unknown_linux_musl = "-march=armv8-a+crc+crypto -moutline-atomi
 
 [target.'cfg(all(target_arch = "x86_64", not(target_env = "musl")))']
 rustflags = ["-C", "target-cpu=x86-64-v2"]
+
+[registry]
+global-min-publish-age = "3 days"
