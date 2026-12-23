@@ -30,11 +30,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         return { hasError: true, error };
     }
 
-    componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         console.error('[ErrorBoundary] Caught error:', error, errorInfo);
     }
 
-    componentDidUpdate(prevProps: ErrorBoundaryProps) {
+    override componentDidUpdate(prevProps: ErrorBoundaryProps) {
         if (this.state.hasError && !Object.is(prevProps.resetKey, this.props.resetKey)) {
             this.handleReset();
         }
@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         this.setState({ hasError: false, error: null });
     };
 
-    render() {
+    override render() {
         if (this.state.hasError) {
             if (this.props.fallback) {
                 return this.props.fallback;

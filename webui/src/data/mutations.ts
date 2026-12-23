@@ -61,9 +61,7 @@ export function useJmapSet(objectName: string | null | undefined) {
             if (!objectName) throw new Error('No object type to update');
             return jmapSet(objectName, set, { blobs, accountId });
         },
-        onSettled: () => {
-            if (objectName) return invalidateObjectType(client, objectName);
-        },
+        onSettled: () => (objectName ? invalidateObjectType(client, objectName) : undefined),
     });
 }
 
@@ -105,8 +103,6 @@ export function useJmapBulkSet(objectName: string | null | undefined) {
             if (!objectName) throw new Error('No object type to update');
             return runBulkSet(objectName, vars);
         },
-        onSettled: () => {
-            if (objectName) return invalidateObjectType(client, objectName);
-        },
+        onSettled: () => (objectName ? invalidateObjectType(client, objectName) : undefined),
     });
 }
