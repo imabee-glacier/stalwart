@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -223,7 +223,7 @@ impl EmailSortKeys for Server {
 
 impl MessageSortField {
     #[inline(always)]
-    fn index(&self) -> usize {
+    pub fn index(&self) -> usize {
         match self {
             MessageSortField::From => 0,
             MessageSortField::To => 1,

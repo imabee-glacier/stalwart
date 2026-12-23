@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -8,7 +8,7 @@ use crate::api::metadata::{
     MetadataAccess, MetadataPatches, MetadataPreload, MetadataTarget, MetadataType, MetadataWriter,
     NewMetadata, ObjectMetadata, PreparedMetadata, is_empty_update, reject_uncommitted,
 };
-use crate::api::pending_creates::PendingCreates;
+use crate::api::{attempt::SetAttempt, pending_creates::PendingCreates};
 use crate::blob::embedded::EmbeddedExport;
 use crate::calendar_event::{
     CalendarSyntheticId, EventMainComponent, EventValue, JSCalendarEntries, UidIndex,
@@ -26,9 +26,11 @@ use crate::calendar_event::{
     user::user_data_error,
     validate::{
         BooleanValue, InstanceMetadata, InstanceView, OverridePatch, OverridePointer, PropertyName,
+        validate_time_zones,
     },
 };
 use crate::changes::state::JmapCacheState;
+use crate::generate_uid;
 use calcard::{
     common::{
         PartialDateTime,
@@ -51,17 +53,19 @@ use common::{
 };
 use compact_str::ToCompactString;
 use groupware::{
-    DestroyArchive, SizeWriter,
+    DestroyArchive, Disposal, SizeWriter,
     cache::GroupwareCache,
     calendar::{
         CalendarEvent, CalendarEventContent, CalendarEventData, EVENT_DRAFT, EVENT_HIDE_ATTENDEES,
         EVENT_INVITE_OTHERS, EVENT_INVITE_SELF,
         alerts::{DefaultAlertsResolver, DefaultAlertsView, ICalendarDefaultAlerts},
+        attendee_view::AttendeeView,
         expand::{CalendarEventExpansion, ComponentRecurrenceId, RecurrenceKey, resolve_local},
         identity::{CalendarAddresses, ParticipantIdentityAddresses},
         index::ICalendarObjectUid,
         itip::ItipSendStatus,
         notification::{NotificationAudience, may_have_viewers},
+        participants::AttendeeCount,
         privacy::{EventPrivacy, EventViewer},
         rights::{EventAcl, EventChanges},
         schedule::{AlarmTasks, EventAlarmScheduler, EventAlarmUsers},
@@ -71,9 +75,9 @@ use groupware::{
     },
     scheduling::{
         ItipError, ItipMessages,
-        event_create::{itip_attendee_create, itip_create},
+        event_create::{itip_attendee_create, itip_create, itip_unscheduled_update},
         event_update::itip_update,
-        itip::{itip_assign_organizer, itip_unreachable_recipient},
+        itip::{itip_assign_organizer, itip_strip_force_send, itip_unreachable_recipient},
         recipient::RecipientPolicy,
     },
 };
@@ -112,6 +116,14 @@ pub trait CalendarEventSet: Sync + Send {
         access_token: &AccessToken,
         session: &HttpSessionData,
         using: CapabilityIds,
+    ) -> impl Future<Output = trc::Result<SetResponse<calendar_event::CalendarEvent>>> + Send;
+
+    fn apply_calendar_event_set(
+        &self,
+        request: SetRequest<'_, calendar_event::CalendarEvent>,
+        access_token: &AccessToken,
+        using: CapabilityIds,
+        attempt: SetAttempt,
     ) -> impl Future<Output = trc::Result<SetResponse<calendar_event::CalendarEvent>>> + Send;
 
     fn create_calendar_event(
@@ -181,21 +193,65 @@ const DEFAULTED_FLAGS: [JSCalendarProperty<Id>; 5] = [
 impl CalendarEventSet for Server {
     async fn calendar_event_set(
         &self,
-        mut request: SetRequest<'_, calendar_event::CalendarEvent>,
+        request: SetRequest<'_, calendar_event::CalendarEvent>,
         access_token: &AccessToken,
         _session: &HttpSessionData,
         using: CapabilityIds,
     ) -> trc::Result<SetResponse<calendar_event::CalendarEvent>> {
+        let has_client_uids = request
+            .create
+            .iter()
+            .flat_map(|create| create.values())
+            .any(|object| {
+                matches!(
+                    object.as_object_and_get(&Key::Property(JSCalendarProperty::Uid)),
+                    Some(Value::Str(_))
+                )
+            });
+        if !has_client_uids {
+            return self
+                .apply_calendar_event_set(request, access_token, using, SetAttempt::Single)
+                .await;
+        }
+
+        let retry = request.clone();
+        match self
+            .apply_calendar_event_set(request, access_token, using, SetAttempt::First)
+            .await
+        {
+            Err(err) if err.is_assertion_failure() => {
+                self.apply_calendar_event_set(retry, access_token, using, SetAttempt::Retry)
+                    .await
+            }
+            result => result,
+        }
+    }
+
+    async fn apply_calendar_event_set(
+        &self,
+        mut request: SetRequest<'_, calendar_event::CalendarEvent>,
+        access_token: &AccessToken,
+        using: CapabilityIds,
+        attempt: SetAttempt,
+    ) -> trc::Result<SetResponse<calendar_event::CalendarEvent>> {
         let account_id = request.account_id.document_id();
         let metadata = ObjectMetadata::new(self, access_token, using, MetadataType::CalendarEvent);
         let sampled = metadata.viewer_change_id(self, account_id).await?;
-        let cache = self
-            .fetch_groupware_resources(
+        let cache = if attempt.reads_current() {
+            self.fetch_current_groupware_resources(
                 access_token.account_id(),
                 account_id,
                 SyncCollection::Calendar,
             )
-            .await?;
+            .await?
+        } else {
+            self.fetch_groupware_resources(
+                access_token.account_id(),
+                account_id,
+                SyncCollection::Calendar,
+            )
+            .await?
+        };
         let account_info = self
             .account_info(account_id)
             .await
@@ -712,8 +768,8 @@ impl CalendarEventSet for Server {
                     .removed_calendar_ids(calendar_event.inner)
                     .next()
                     .is_some();
-            if is_calendar_ids_changed
-                && let Err(err) = moved_uid_index
+            let uid_releases = if is_calendar_ids_changed {
+                match moved_uid_index
                     .assert_is_unique(
                         self,
                         account_id,
@@ -723,10 +779,16 @@ impl CalendarEventSet for Server {
                         &destroy_events,
                     )
                     .await?
-            {
-                update.fail(&mut response, err);
-                continue 'update;
-            }
+                {
+                    Ok(uid_releases) => uid_releases,
+                    Err(err) => {
+                        update.fail(&mut response, err);
+                        continue 'update;
+                    }
+                }
+            } else {
+                Vec::new()
+            };
             let is_metadata_changed = is_calendar_ids_changed
                 || (calendar_event.inner.flags.to_native() ^ new_calendar_event.flags)
                     & EVENT_METADATA_FLAGS
@@ -923,6 +985,7 @@ impl CalendarEventSet for Server {
                     .groupware
                     .max_ical_attendees_per_instance
                     .saturating_sub(hidden_additions.map_or(0, |additions| additions.ignored)),
+                Some(&previous_event),
             ) {
                 update.fail(&mut response, err);
                 continue 'update;
@@ -972,6 +1035,31 @@ impl CalendarEventSet for Server {
                     );
                     continue 'update;
                 }
+            }
+            if (new_calendar_event
+                .added_calendar_ids(calendar_event.inner)
+                .next()
+                .is_some()
+                || new_calendar_event
+                    .removed_calendar_ids(calendar_event.inner)
+                    .next()
+                    .is_some())
+                && AttendeeView::is_widened_by_refiling(
+                    calendar_event.inner.flags.to_native(),
+                    EventViewer::new(is_owner),
+                    &cache,
+                    access_token,
+                    calendar_event.inner.calendar_ids(),
+                    new_calendar_event.calendar_ids(),
+                )
+            {
+                update.fail(
+                    &mut response,
+                    SetError::forbidden().with_description(
+                        "Moving this event would reveal participants hidden from you.",
+                    ),
+                );
+                continue 'update;
             }
 
             // Check size and quota
@@ -1054,7 +1142,10 @@ impl CalendarEventSet for Server {
                     self,
                     access_token,
                     &account_info,
-                    new_content.data.event_range_end(),
+                    new_content
+                        .data
+                        .event_range_end()
+                        .max(calendar_event.inner.event_range_end()),
                 )
             } else {
                 ItipSendStatus::NotRequested
@@ -1086,8 +1177,9 @@ impl CalendarEventSet for Server {
                         policy,
                     )
                 } else {
-                    itip_create(
+                    itip_unscheduled_update(
                         &mut new_content.data.event,
+                        &previous_event,
                         account_info.addresses(),
                         policy,
                     )
@@ -1105,13 +1197,10 @@ impl CalendarEventSet for Server {
                             .sum::<usize>()
                             < self.core.groupware.itip_outbound_max_recipients
                         {
-                            // Only update schedule tag if the user is the organizer
-                            if is_organizer {
-                                if let Some(schedule_tag) = &mut new_calendar_event.schedule_tag {
-                                    *schedule_tag += 1;
-                                } else {
-                                    new_calendar_event.schedule_tag = Some(1);
-                                }
+                            match &mut new_calendar_event.schedule_tag {
+                                Some(schedule_tag) if is_organizer => *schedule_tag += 1,
+                                Some(_) => {}
+                                None => new_calendar_event.schedule_tag = Some(1),
                             }
 
                             itip_messages = Some(ItipMessages::new(messages));
@@ -1149,6 +1238,9 @@ impl CalendarEventSet for Server {
                             DocumentId = document_id,
                             Reason = err.to_compact_string(),
                         );
+                        if !matches!(err, ItipError::NoSchedulingInfo) {
+                            itip_strip_force_send(&mut new_content.data.event);
+                        }
 
                         // Event changed, but there are no iTIP messages to send
                         if let Some(schedule_tag) = &mut new_calendar_event.schedule_tag {
@@ -1156,21 +1248,24 @@ impl CalendarEventSet for Server {
                         }
                     }
                 }
-            } else if let Some(reason) = itip_status.reason() {
-                if itip_status.is_denied() {
-                    update.fail(
-                        &mut response,
-                        SetError::forbidden().with_description(reason),
-                    );
-                    continue 'update;
-                }
+            } else {
+                if let Some(reason) = itip_status.reason() {
+                    if itip_status.is_denied() {
+                        update.fail(
+                            &mut response,
+                            SetError::forbidden().with_description(reason),
+                        );
+                        continue 'update;
+                    }
 
-                trc::event!(
-                    Calendar(trc::CalendarEvent::ItipMessageError),
-                    AccountId = account_id,
-                    DocumentId = document_id,
-                    Reason = reason,
-                );
+                    trc::event!(
+                        Calendar(trc::CalendarEvent::ItipMessageError),
+                        AccountId = account_id,
+                        DocumentId = document_id,
+                        Reason = reason,
+                    );
+                }
+                itip_strip_force_send(&mut new_content.data.event);
             }
 
             // Validate quota
@@ -1333,6 +1428,9 @@ impl CalendarEventSet for Server {
             }
             if let Some(prepared) = prepared_metadata {
                 context.metadata.write(prepared, document_id, &mut batch)?;
+            }
+            for release in &uid_releases {
+                release.write(&mut batch, account_id, &calendar_event.inner.uid);
             }
             new_calendar_event
                 .update_full(
@@ -1565,6 +1663,7 @@ impl CalendarEventSet for Server {
                     &mut AlarmTasks::None,
                     itip_status.is_send(),
                     &cleanup,
+                    Disposal::Archive,
                     &mut batch,
                 )
                 .await
@@ -1579,8 +1678,10 @@ impl CalendarEventSet for Server {
 
         // Write changes
         if !batch.is_empty() {
+            let atomic = !batch.has_commit_points();
             let assigned_ids = match context.metadata.commit(self, batch).await {
                 Ok(assigned_ids) => assigned_ids,
+                Err(err) if attempt.propagates(&err, atomic) => return Err(err),
                 Err(err) if err.is_assertion_failure() => {
                     reject_uncommitted(
                         &mut response,
@@ -1786,14 +1887,16 @@ impl CalendarEventSet for Server {
             clamp_created(&mut ical, now);
         }
 
-        if let Err(err) =
-            assert_participants_limit(&ical, self.core.groupware.max_ical_attendees_per_instance)
-        {
+        if let Err(err) = assert_participants_limit(
+            &ical,
+            self.core.groupware.max_ical_attendees_per_instance,
+            None,
+        ) {
             return Ok(Err(err));
         }
 
         // Validate UID
-        if let Err(err) = context
+        let uid_releases = match context
             .uid_index
             .assert_is_unique(
                 self,
@@ -1805,8 +1908,9 @@ impl CalendarEventSet for Server {
             )
             .await?
         {
-            return Ok(Err(err));
-        }
+            Ok(uid_releases) => uid_releases,
+            Err(err) => return Ok(Err(err)),
+        };
 
         // Check size and quota
         let size = SizeWriter::ical(&ical);
@@ -1912,18 +2016,24 @@ impl CalendarEventSet for Server {
                         AccountId = account_id,
                         Reason = err.to_compact_string(),
                     );
+                    if !matches!(err, ItipError::NoSchedulingInfo) {
+                        itip_strip_force_send(&mut content.data.event);
+                    }
                 }
             }
-        } else if let Some(reason) = itip_status.reason() {
-            if itip_status.is_denied() {
-                return Ok(Err(SetError::forbidden().with_description(reason)));
-            }
+        } else {
+            if let Some(reason) = itip_status.reason() {
+                if itip_status.is_denied() {
+                    return Ok(Err(SetError::forbidden().with_description(reason)));
+                }
 
-            trc::event!(
-                Calendar(trc::CalendarEvent::ItipMessageError),
-                AccountId = account_id,
-                Reason = reason,
-            );
+                trc::event!(
+                    Calendar(trc::CalendarEvent::ItipMessageError),
+                    AccountId = account_id,
+                    Reason = reason,
+                );
+            }
+            itip_strip_force_send(&mut content.data.event);
         }
 
         // Validate quota
@@ -2024,6 +2134,11 @@ impl CalendarEventSet for Server {
         if let Some(prepared) = prepared_metadata {
             context.metadata.write(prepared, document_id, batch)?;
         }
+        if let Some(uid) = content.data.event.object_uid() {
+            for release in &uid_releases {
+                release.write(batch, account_id, uid);
+            }
+        }
         event
             .insert(
                 content,
@@ -2101,15 +2216,12 @@ fn clamp_created(ical: &mut ICalendar, timestamp: i64) {
 fn assert_participants_limit(
     ical: &ICalendar,
     max_participants: usize,
+    previous: Option<&ICalendar>,
 ) -> Result<(), SetError<JSCalendarProperty<Id>>> {
-    if ical.components.iter().any(|component| {
-        component
-            .entries
-            .iter()
-            .filter(|entry| entry.name == ICalendarProperty::Attendee)
-            .count()
-            > max_participants
-    }) {
+    let participants = ical.max_attendees_per_component();
+    if participants > max_participants
+        && previous.is_none_or(|previous| participants > previous.max_attendees_per_component())
+    {
         Err(SetError::invalid_properties()
             .with_property(JSCalendarProperty::Participants)
             .with_description(format!(
@@ -2397,6 +2509,7 @@ fn update_calendar_event<'x>(
         return Err(SetError::invalid_properties()
             .with_description("Failed to convert calendar event to JSCalendar."));
     };
+    validate_time_zones(entries)?;
 
     if has_recurrence_changes
         && entries
@@ -3364,29 +3477,4 @@ fn patch_parent_ids(
             .with_property(JSCalendarProperty::CalendarIds)
             .with_description("Invalid patch operation for calendarIds.")),
     }
-}
-
-fn generate_uid() -> String {
-    let mut bytes = rand::random::<[u8; 16]>();
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    format!(
-        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0],
-        bytes[1],
-        bytes[2],
-        bytes[3],
-        bytes[4],
-        bytes[5],
-        bytes[6],
-        bytes[7],
-        bytes[8],
-        bytes[9],
-        bytes[10],
-        bytes[11],
-        bytes[12],
-        bytes[13],
-        bytes[14],
-        bytes[15],
-    )
 }

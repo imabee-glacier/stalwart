@@ -1,11 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{
-    auth::ScimAuthorization,
+    auth::{ScimAuthorization, ScimEnabled},
     context::{ScimContext, bounded, parse_id},
     discovery::ScimDiscovery,
     error::{Error as ScimResponseError, Result, scim_response},
@@ -87,6 +87,8 @@ impl ScimDispatch for Server {
         if req.method() == Method::OPTIONS {
             return Ok(HttpResponse::new(StatusCode::NO_CONTENT));
         }
+
+        self.assert_scim_enabled()?;
 
         let mut segments = req.uri().path().split('/').skip(2);
 

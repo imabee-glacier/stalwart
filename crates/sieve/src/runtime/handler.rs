@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -47,6 +47,16 @@ pub enum MessageSource {
     Redirect,
     Vacation,
     Notification,
+}
+
+impl MessageSource {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MessageSource::Redirect => "redirect",
+            MessageSource::Vacation => "vacation",
+            MessageSource::Notification => "notification",
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -177,6 +187,14 @@ pub trait Handler<'x> {
         match_as: MatchAs,
     ) -> Reply<bool> {
         Reply::Ready(false)
+    }
+
+    fn valid_ext_lists(&mut self, ctx: &Context<'x>, lists: &[&str]) -> Reply<bool> {
+        Reply::Ready(
+            lists
+                .iter()
+                .all(|list| ctx.runtime.valid_ext_lists.contains(*list)),
+        )
     }
 
     fn duplicate_id(

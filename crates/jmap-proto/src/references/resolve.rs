@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -10,6 +10,7 @@ use crate::{
         copy::CopyRequest,
         get::GetRequest,
         import::ImportEmailRequest,
+        mdn::{MdnParseRequest, MdnSendRequest},
         parse::ParseRequest,
         search_snippet::GetSearchSnippetRequest,
         set::{SetRequest, SetResponse},
@@ -120,6 +121,8 @@ impl Response<'_> {
                 CopyRequestMethod::Blob(_) => (),
             },
             RequestMethod::ImportEmail(request) => request.resolve_references(self)?,
+            RequestMethod::MdnSend(request) => request.resolve_references(self)?,
+            RequestMethod::MdnParse(request) => request.resolve_references(self)?,
             RequestMethod::SearchSnippet(request) => request.resolve_references(self)?,
             RequestMethod::UploadBlob(request) => request.resolve_references(self)?,
             RequestMethod::Parse(request) => match request {
@@ -262,6 +265,8 @@ impl<'x, T: JmapObject> ResolveSetReference for SetRequest<'x, T> {
         max_depth: usize,
         eval_strings: bool,
     ) -> trc::Result<()> {
+        self.validate(response.max_objects_in_set)?;
+
         // Resolve create references
         if let Some(create) = &mut self.create {
             let mut graph = AHashMap::new();
@@ -335,6 +340,32 @@ impl<T: JmapObject> ResolveReference for ParseRequest<T> {
     }
 }
 
+impl ResolveReference for MdnSendRequest<'_> {
+    fn resolve_references(&mut self, response: &Response<'_>) -> trc::Result<()> {
+        for mdn in self.send.values_mut() {
+            if let Some(id) = &mut mdn.for_email_id
+                && let MaybeIdReference::Reference(ir) = id
+            {
+                *id = MaybeIdReference::Id(response.eval_id_reference(ir)?);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl ResolveReference for MdnParseRequest {
+    fn resolve_references(&mut self, response: &Response<'_>) -> trc::Result<()> {
+        for id in self.blob_ids.iter_mut() {
+            if let MaybeIdReference::Reference(ir) = id {
+                *id = MaybeIdReference::Id(response.eval_blob_id_reference(ir)?);
+            }
+        }
+
+        Ok(())
+    }
+}
+
 impl ResolveReference for ImportEmailRequest {
     fn resolve_references(&mut self, response: &Response<'_>) -> trc::Result<()> {
         // Resolve email mailbox references
@@ -386,6 +417,9 @@ impl ResolveReference for GetSearchSnippetRequest {
 
 impl ResolveReference for BlobUploadRequest {
     fn resolve_references(&mut self, response: &Response<'_>) -> trc::Result<()> {
+        if self.create.len() > response.max_objects_in_set {
+            return Err(trc::JmapEvent::RequestTooLarge.into_err());
+        }
         let mut graph = AHashMap::<String, Vec<String>>::new();
         for (create_id, object) in self.create.iter_mut() {
             for data in &mut object.data {

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -11,9 +11,8 @@ use std::borrow::Cow;
 
 impl EventType {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub fn parse(value: &str) -> Option<Self> {
         hashify::map! {
             value.as_bytes(),
@@ -56,6 +55,7 @@ impl EventType {
             b"auth.error" => EventType::Auth(AuthEvent::Error),
             b"auth.warning" => EventType::Auth(AuthEvent::Warning),
             b"auth.credential-expired" => EventType::Auth(AuthEvent::CredentialExpired),
+            b"auth.unavailable" => EventType::Auth(AuthEvent::Unavailable),
             b"cache.miss" => EventType::Cache(CacheEvent::Miss),
             b"cache.hit" => EventType::Cache(CacheEvent::Hit),
             b"cache.stale" => EventType::Cache(CacheEvent::Stale),
@@ -66,6 +66,7 @@ impl EventType {
             b"cache.swap-miss" => EventType::Cache(CacheEvent::SwapMiss),
             b"cache.swap-write" => EventType::Cache(CacheEvent::SwapWrite),
             b"cache.swap-error" => EventType::Cache(CacheEvent::SwapError),
+            b"cache.swap-skip" => EventType::Cache(CacheEvent::SwapSkip),
             b"cache.swap-metrics" => EventType::Cache(CacheEvent::SwapMetrics),
             b"cache.swap-flush" => EventType::Cache(CacheEvent::SwapFlush),
             b"calendar.rule-expansion-error" => EventType::Calendar(CalendarEvent::RuleExpansionError),
@@ -218,6 +219,7 @@ impl EventType {
             b"imap.delete-mailbox" => EventType::Imap(ImapEvent::DeleteMailbox),
             b"imap.rename-mailbox" => EventType::Imap(ImapEvent::RenameMailbox),
             b"imap.enable" => EventType::Imap(ImapEvent::Enable),
+            b"imap.compress" => EventType::Imap(ImapEvent::Compress),
             b"imap.expunge" => EventType::Imap(ImapEvent::Expunge),
             b"imap.fetch" => EventType::Imap(ImapEvent::Fetch),
             b"imap.idle-start" => EventType::Imap(ImapEvent::IdleStart),
@@ -426,6 +428,17 @@ impl EventType {
             b"resource.download-external" => EventType::Resource(ResourceEvent::DownloadExternal),
             b"resource.application-updated" => EventType::Resource(ResourceEvent::ApplicationUpdated),
             b"resource.application-unpacked" => EventType::Resource(ResourceEvent::ApplicationUnpacked),
+            b"scheduling.booking-created" => EventType::Scheduling(SchedulingEvent::BookingCreated),
+            b"scheduling.booking-confirmed" => EventType::Scheduling(SchedulingEvent::BookingConfirmed),
+            b"scheduling.booking-changed" => EventType::Scheduling(SchedulingEvent::BookingChanged),
+            b"scheduling.booking-expired" => EventType::Scheduling(SchedulingEvent::BookingExpired),
+            b"scheduling.poll-created" => EventType::Scheduling(SchedulingEvent::PollCreated),
+            b"scheduling.poll-finalized" => EventType::Scheduling(SchedulingEvent::PollFinalized),
+            b"scheduling.poll-changed" => EventType::Scheduling(SchedulingEvent::PollChanged),
+            b"scheduling.poll-response" => EventType::Scheduling(SchedulingEvent::PollResponse),
+            b"scheduling.message-failed" => EventType::Scheduling(SchedulingEvent::MessageFailed),
+            b"scheduling.request-refused" => EventType::Scheduling(SchedulingEvent::RequestRefused),
+            b"scheduling.video-provider-error" => EventType::Scheduling(SchedulingEvent::VideoProviderError),
             b"scim.request" => EventType::Scim(ScimEvent::Request),
             b"scim.forbidden" => EventType::Scim(ScimEvent::Forbidden),
             b"scim.conflict" => EventType::Scim(ScimEvent::Conflict),
@@ -580,6 +593,7 @@ impl EventType {
             b"spf.none" => EventType::Spf(SpfEvent::None),
             b"store.assert-value-failed" => EventType::Store(StoreEvent::AssertValueFailed),
             b"store.foundationdb-error" => EventType::Store(StoreEvent::FoundationdbError),
+            b"store.foundationdb-cluster-opened" => EventType::Store(StoreEvent::FoundationdbClusterOpened),
             b"store.mysql-error" => EventType::Store(StoreEvent::MysqlError),
             b"store.postgresql-error" => EventType::Store(StoreEvent::PostgresqlError),
             b"store.rocksdb-error" => EventType::Store(StoreEvent::RocksdbError),
@@ -588,6 +602,7 @@ impl EventType {
             b"store.elasticsearch-error" => EventType::Store(StoreEvent::ElasticsearchError),
             b"store.meilisearch-error" => EventType::Store(StoreEvent::MeilisearchError),
             b"store.redis-error" => EventType::Store(StoreEvent::RedisError),
+            b"store.keep-error" => EventType::Store(StoreEvent::KeepError),
             b"store.s3-error" => EventType::Store(StoreEvent::S3Error),
             b"store.azure-error" => EventType::Store(StoreEvent::AzureError),
             b"store.filesystem-error" => EventType::Store(StoreEvent::FilesystemError),
@@ -616,6 +631,12 @@ impl EventType {
             b"store.blob-store-purged" => EventType::Store(StoreEvent::BlobStorePurged),
             b"store.blob-store-recoded" => EventType::Store(StoreEvent::BlobStoreRecoded),
             b"store.data-store-purged" => EventType::Store(StoreEvent::DataStorePurged),
+            b"store.data-store-backed-up" => EventType::Store(StoreEvent::DataStoreBackedUp),
+            b"store.blob-mirror-down" => EventType::Store(StoreEvent::BlobMirrorDown),
+            b"store.blob-mirror-up" => EventType::Store(StoreEvent::BlobMirrorUp),
+            b"store.blob-mirror-timeout" => EventType::Store(StoreEvent::BlobMirrorTimeout),
+            b"store.blob-mirror-repair" => EventType::Store(StoreEvent::BlobMirrorRepair),
+            b"store.blob-mirror-lost" => EventType::Store(StoreEvent::BlobMirrorLost),
             b"task-manager.task-acquired" => EventType::TaskManager(TaskManagerEvent::TaskAcquired),
             b"task-manager.task-queued" => EventType::TaskManager(TaskManagerEvent::TaskQueued),
             b"task-manager.task-scheduled" => EventType::TaskManager(TaskManagerEvent::TaskScheduled),
@@ -631,6 +652,7 @@ impl EventType {
             b"task-manager.manager-started" => EventType::TaskManager(TaskManagerEvent::ManagerStarted),
             b"telemetry.alert-event" => EventType::Telemetry(TelemetryEvent::AlertEvent),
             b"telemetry.alert-message" => EventType::Telemetry(TelemetryEvent::AlertMessage),
+            b"telemetry.alert-error" => EventType::Telemetry(TelemetryEvent::AlertError),
             b"telemetry.log-error" => EventType::Telemetry(TelemetryEvent::LogError),
             b"telemetry.webhook-error" => EventType::Telemetry(TelemetryEvent::WebhookError),
             b"telemetry.otel-exporter-error" => EventType::Telemetry(TelemetryEvent::OtelExporterError),
@@ -698,18 +720,13 @@ impl EventType {
             EventType::Acme(AcmeEvent::TokenNotFound) => "acme.token-not-found",
             EventType::Acme(AcmeEvent::Error) => "acme.error",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::LlmResponse) => "ai.llm-response",
-
             EventType::Ai(AiEvent::ApiError) => "ai.api-error",
-
             EventType::Ai(AiEvent::Request) => "ai.request",
-
             EventType::Ai(AiEvent::SpamVerdict) => "ai.spam-verdict",
-
             EventType::Ai(AiEvent::SpamSkipped) => "ai.spam-skipped",
-
             EventType::Ai(AiEvent::BreakerOpen) => "ai.breaker-open",
             // SPDX-SnippetEnd
             EventType::Arc(ArcEvent::ChainInvalid) => "arc.chain-invalid",
@@ -724,6 +741,7 @@ impl EventType {
             EventType::Auth(AuthEvent::Error) => "auth.error",
             EventType::Auth(AuthEvent::Warning) => "auth.warning",
             EventType::Auth(AuthEvent::CredentialExpired) => "auth.credential-expired",
+            EventType::Auth(AuthEvent::Unavailable) => "auth.unavailable",
             EventType::Cache(CacheEvent::Miss) => "cache.miss",
             EventType::Cache(CacheEvent::Hit) => "cache.hit",
             EventType::Cache(CacheEvent::Stale) => "cache.stale",
@@ -734,6 +752,7 @@ impl EventType {
             EventType::Cache(CacheEvent::SwapMiss) => "cache.swap-miss",
             EventType::Cache(CacheEvent::SwapWrite) => "cache.swap-write",
             EventType::Cache(CacheEvent::SwapError) => "cache.swap-error",
+            EventType::Cache(CacheEvent::SwapSkip) => "cache.swap-skip",
             EventType::Cache(CacheEvent::SwapMetrics) => "cache.swap-metrics",
             EventType::Cache(CacheEvent::SwapFlush) => "cache.swap-flush",
             EventType::Calendar(CalendarEvent::RuleExpansionError) => {
@@ -912,6 +931,7 @@ impl EventType {
             EventType::Imap(ImapEvent::DeleteMailbox) => "imap.delete-mailbox",
             EventType::Imap(ImapEvent::RenameMailbox) => "imap.rename-mailbox",
             EventType::Imap(ImapEvent::Enable) => "imap.enable",
+            EventType::Imap(ImapEvent::Compress) => "imap.compress",
             EventType::Imap(ImapEvent::Expunge) => "imap.expunge",
             EventType::Imap(ImapEvent::Fetch) => "imap.fetch",
             EventType::Imap(ImapEvent::IdleStart) => "imap.idle-start",
@@ -1030,7 +1050,7 @@ impl EventType {
             EventType::Limit(LimitEvent::Quota) => "limit.quota",
             EventType::Limit(LimitEvent::BlobQuota) => "limit.blob-quota",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota) => "limit.tenant-quota",
             // SPDX-SnippetEnd
@@ -1218,31 +1238,35 @@ impl EventType {
             EventType::Resource(ResourceEvent::ApplicationUnpacked) => {
                 "resource.application-unpacked"
             }
+            EventType::Scheduling(SchedulingEvent::BookingCreated) => "scheduling.booking-created",
+            EventType::Scheduling(SchedulingEvent::BookingConfirmed) => {
+                "scheduling.booking-confirmed"
+            }
+            EventType::Scheduling(SchedulingEvent::BookingChanged) => "scheduling.booking-changed",
+            EventType::Scheduling(SchedulingEvent::BookingExpired) => "scheduling.booking-expired",
+            EventType::Scheduling(SchedulingEvent::PollCreated) => "scheduling.poll-created",
+            EventType::Scheduling(SchedulingEvent::PollFinalized) => "scheduling.poll-finalized",
+            EventType::Scheduling(SchedulingEvent::PollChanged) => "scheduling.poll-changed",
+            EventType::Scheduling(SchedulingEvent::PollResponse) => "scheduling.poll-response",
+            EventType::Scheduling(SchedulingEvent::MessageFailed) => "scheduling.message-failed",
+            EventType::Scheduling(SchedulingEvent::RequestRefused) => "scheduling.request-refused",
+            EventType::Scheduling(SchedulingEvent::VideoProviderError) => {
+                "scheduling.video-provider-error"
+            }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Scim(ScimEvent::Request) => "scim.request",
-
             EventType::Scim(ScimEvent::Forbidden) => "scim.forbidden",
-
             EventType::Scim(ScimEvent::Conflict) => "scim.conflict",
-
             EventType::Scim(ScimEvent::Error) => "scim.error",
-
             EventType::Scim(ScimEvent::ResourceCreated) => "scim.resource-created",
-
             EventType::Scim(ScimEvent::ResourceUpdated) => "scim.resource-updated",
-
             EventType::Scim(ScimEvent::ResourceDeleted) => "scim.resource-deleted",
-
             EventType::Scim(ScimEvent::Query) => "scim.query",
-
             EventType::Scim(ScimEvent::BulkProcessed) => "scim.bulk-processed",
-
             EventType::Scim(ScimEvent::BulkAborted) => "scim.bulk-aborted",
-
             EventType::Scim(ScimEvent::RollbackFailed) => "scim.rollback-failed",
-
             EventType::Scim(ScimEvent::AttributeIgnored) => "scim.attribute-ignored",
             // SPDX-SnippetEnd
             EventType::SearchIndex(SearchIndexEvent::ManagerStarted) => {
@@ -1280,6 +1304,10 @@ impl EventType {
             EventType::Server(ServerEvent::Shutdown) => "server.shutdown",
             EventType::Server(ServerEvent::StartupError) => "server.startup-error",
             EventType::Server(ServerEvent::ThreadError) => "server.thread-error",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            // SPDX-SnippetEnd
             EventType::Server(ServerEvent::RecoveryMode) => "server.recovery-mode",
             EventType::Server(ServerEvent::BootstrapMode) => "server.bootstrap-mode",
             EventType::Sieve(SieveEvent::ActionAccept) => "sieve.action-accept",
@@ -1405,6 +1433,9 @@ impl EventType {
             EventType::Spf(SpfEvent::None) => "spf.none",
             EventType::Store(StoreEvent::AssertValueFailed) => "store.assert-value-failed",
             EventType::Store(StoreEvent::FoundationdbError) => "store.foundationdb-error",
+            EventType::Store(StoreEvent::FoundationdbClusterOpened) => {
+                "store.foundationdb-cluster-opened"
+            }
             EventType::Store(StoreEvent::MysqlError) => "store.mysql-error",
             EventType::Store(StoreEvent::PostgresqlError) => "store.postgresql-error",
             EventType::Store(StoreEvent::RocksdbError) => "store.rocksdb-error",
@@ -1413,6 +1444,7 @@ impl EventType {
             EventType::Store(StoreEvent::ElasticsearchError) => "store.elasticsearch-error",
             EventType::Store(StoreEvent::MeilisearchError) => "store.meilisearch-error",
             EventType::Store(StoreEvent::RedisError) => "store.redis-error",
+            EventType::Store(StoreEvent::KeepError) => "store.keep-error",
             EventType::Store(StoreEvent::S3Error) => "store.s3-error",
             EventType::Store(StoreEvent::AzureError) => "store.azure-error",
             EventType::Store(StoreEvent::FilesystemError) => "store.filesystem-error",
@@ -1441,6 +1473,16 @@ impl EventType {
             EventType::Store(StoreEvent::BlobStorePurged) => "store.blob-store-purged",
             EventType::Store(StoreEvent::BlobStoreRecoded) => "store.blob-store-recoded",
             EventType::Store(StoreEvent::DataStorePurged) => "store.data-store-purged",
+            EventType::Store(StoreEvent::DataStoreBackedUp) => "store.data-store-backed-up",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown) => "store.blob-mirror-down",
+            EventType::Store(StoreEvent::BlobMirrorUp) => "store.blob-mirror-up",
+            EventType::Store(StoreEvent::BlobMirrorTimeout) => "store.blob-mirror-timeout",
+            EventType::Store(StoreEvent::BlobMirrorRepair) => "store.blob-mirror-repair",
+            EventType::Store(StoreEvent::BlobMirrorLost) => "store.blob-mirror-lost",
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskAcquired) => "task-manager.task-acquired",
             EventType::TaskManager(TaskManagerEvent::TaskQueued) => "task-manager.task-queued",
             EventType::TaskManager(TaskManagerEvent::TaskScheduled) => {
@@ -1463,11 +1505,11 @@ impl EventType {
                 "task-manager.manager-started"
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertEvent) => "telemetry.alert-event",
-
             EventType::Telemetry(TelemetryEvent::AlertMessage) => "telemetry.alert-message",
+            EventType::Telemetry(TelemetryEvent::AlertError) => "telemetry.alert-error",
             // SPDX-SnippetEnd
             EventType::Telemetry(TelemetryEvent::LogError) => "telemetry.log-error",
             EventType::Telemetry(TelemetryEvent::WebhookError) => "telemetry.webhook-error",
@@ -1484,7 +1526,7 @@ impl EventType {
             EventType::Telemetry(TelemetryEvent::EventsDropped) => "telemetry.events-dropped",
             EventType::Telemetry(TelemetryEvent::MetricsCollected) => "telemetry.metrics-collected",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::MetricsStored) => "telemetry.metrics-stored",
             // SPDX-SnippetEnd
@@ -1547,18 +1589,13 @@ impl EventType {
             EventType::Acme(AcmeEvent::TokenNotFound) => 26,
             EventType::Acme(AcmeEvent::Error) => 15,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::LlmResponse) => 539,
-
             EventType::Ai(AiEvent::ApiError) => 540,
-
             EventType::Ai(AiEvent::Request) => 621,
-
             EventType::Ai(AiEvent::SpamVerdict) => 622,
-
             EventType::Ai(AiEvent::SpamSkipped) => 623,
-
             EventType::Ai(AiEvent::BreakerOpen) => 624,
             // SPDX-SnippetEnd
             EventType::Arc(ArcEvent::ChainInvalid) => 647,
@@ -1573,6 +1610,7 @@ impl EventType {
             EventType::Auth(AuthEvent::Error) => 29,
             EventType::Auth(AuthEvent::Warning) => 578,
             EventType::Auth(AuthEvent::CredentialExpired) => 260,
+            EventType::Auth(AuthEvent::Unavailable) => 674,
             EventType::Cache(CacheEvent::Miss) => 45,
             EventType::Cache(CacheEvent::Hit) => 46,
             EventType::Cache(CacheEvent::Stale) => 47,
@@ -1583,6 +1621,7 @@ impl EventType {
             EventType::Cache(CacheEvent::SwapMiss) => 595,
             EventType::Cache(CacheEvent::SwapWrite) => 596,
             EventType::Cache(CacheEvent::SwapError) => 597,
+            EventType::Cache(CacheEvent::SwapSkip) => 671,
             EventType::Cache(CacheEvent::SwapMetrics) => 598,
             EventType::Cache(CacheEvent::SwapFlush) => 599,
             EventType::Calendar(CalendarEvent::RuleExpansionError) => 559,
@@ -1735,6 +1774,7 @@ impl EventType {
             EventType::Imap(ImapEvent::DeleteMailbox) => 150,
             EventType::Imap(ImapEvent::RenameMailbox) => 169,
             EventType::Imap(ImapEvent::Enable) => 151,
+            EventType::Imap(ImapEvent::Compress) => 680,
             EventType::Imap(ImapEvent::Expunge) => 153,
             EventType::Imap(ImapEvent::Fetch) => 154,
             EventType::Imap(ImapEvent::IdleStart) => 157,
@@ -1817,7 +1857,7 @@ impl EventType {
             EventType::Limit(LimitEvent::Quota) => 226,
             EventType::Limit(LimitEvent::BlobQuota) => 221,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota) => 536,
             // SPDX-SnippetEnd
@@ -1947,31 +1987,31 @@ impl EventType {
             EventType::Resource(ResourceEvent::DownloadExternal) => 371,
             EventType::Resource(ResourceEvent::ApplicationUpdated) => 584,
             EventType::Resource(ResourceEvent::ApplicationUnpacked) => 585,
+            EventType::Scheduling(SchedulingEvent::BookingCreated) => 682,
+            EventType::Scheduling(SchedulingEvent::BookingConfirmed) => 683,
+            EventType::Scheduling(SchedulingEvent::BookingChanged) => 684,
+            EventType::Scheduling(SchedulingEvent::BookingExpired) => 685,
+            EventType::Scheduling(SchedulingEvent::PollCreated) => 691,
+            EventType::Scheduling(SchedulingEvent::PollFinalized) => 686,
+            EventType::Scheduling(SchedulingEvent::PollChanged) => 687,
+            EventType::Scheduling(SchedulingEvent::PollResponse) => 688,
+            EventType::Scheduling(SchedulingEvent::MessageFailed) => 689,
+            EventType::Scheduling(SchedulingEvent::RequestRefused) => 690,
+            EventType::Scheduling(SchedulingEvent::VideoProviderError) => 692,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Scim(ScimEvent::Request) => 609,
-
             EventType::Scim(ScimEvent::Forbidden) => 610,
-
             EventType::Scim(ScimEvent::Conflict) => 611,
-
             EventType::Scim(ScimEvent::Error) => 612,
-
             EventType::Scim(ScimEvent::ResourceCreated) => 613,
-
             EventType::Scim(ScimEvent::ResourceUpdated) => 614,
-
             EventType::Scim(ScimEvent::ResourceDeleted) => 615,
-
             EventType::Scim(ScimEvent::Query) => 616,
-
             EventType::Scim(ScimEvent::BulkProcessed) => 617,
-
             EventType::Scim(ScimEvent::BulkAborted) => 618,
-
             EventType::Scim(ScimEvent::RollbackFailed) => 619,
-
             EventType::Scim(ScimEvent::AttributeIgnored) => 620,
             // SPDX-SnippetEnd
             EventType::SearchIndex(SearchIndexEvent::ManagerStarted) => 629,
@@ -1995,6 +2035,10 @@ impl EventType {
             EventType::Server(ServerEvent::Shutdown) => 376,
             EventType::Server(ServerEvent::StartupError) => 378,
             EventType::Server(ServerEvent::ThreadError) => 379,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            // SPDX-SnippetEnd
             EventType::Server(ServerEvent::RecoveryMode) => 586,
             EventType::Server(ServerEvent::BootstrapMode) => 587,
             EventType::Sieve(SieveEvent::ActionAccept) => 380,
@@ -2116,6 +2160,7 @@ impl EventType {
             EventType::Spf(SpfEvent::None) => 483,
             EventType::Store(StoreEvent::AssertValueFailed) => 488,
             EventType::Store(StoreEvent::FoundationdbError) => 501,
+            EventType::Store(StoreEvent::FoundationdbClusterOpened) => 672,
             EventType::Store(StoreEvent::MysqlError) => 505,
             EventType::Store(StoreEvent::PostgresqlError) => 510,
             EventType::Store(StoreEvent::RocksdbError) => 512,
@@ -2124,6 +2169,7 @@ impl EventType {
             EventType::Store(StoreEvent::ElasticsearchError) => 499,
             EventType::Store(StoreEvent::MeilisearchError) => 573,
             EventType::Store(StoreEvent::RedisError) => 511,
+            EventType::Store(StoreEvent::KeepError) => 670,
             EventType::Store(StoreEvent::S3Error) => 513,
             EventType::Store(StoreEvent::AzureError) => 542,
             EventType::Store(StoreEvent::FilesystemError) => 500,
@@ -2152,6 +2198,16 @@ impl EventType {
             EventType::Store(StoreEvent::BlobStorePurged) => 353,
             EventType::Store(StoreEvent::BlobStoreRecoded) => 669,
             EventType::Store(StoreEvent::DataStorePurged) => 352,
+            EventType::Store(StoreEvent::DataStoreBackedUp) => 673,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown) => 675,
+            EventType::Store(StoreEvent::BlobMirrorUp) => 676,
+            EventType::Store(StoreEvent::BlobMirrorTimeout) => 677,
+            EventType::Store(StoreEvent::BlobMirrorRepair) => 678,
+            EventType::Store(StoreEvent::BlobMirrorLost) => 679,
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskAcquired) => 561,
             EventType::TaskManager(TaskManagerEvent::TaskQueued) => 133,
             EventType::TaskManager(TaskManagerEvent::TaskScheduled) => 354,
@@ -2166,11 +2222,11 @@ impl EventType {
             EventType::TaskManager(TaskManagerEvent::SchedulerStarted) => 134,
             EventType::TaskManager(TaskManagerEvent::ManagerStarted) => 351,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertEvent) => 531,
-
             EventType::Telemetry(TelemetryEvent::AlertMessage) => 349,
+            EventType::Telemetry(TelemetryEvent::AlertError) => 681,
             // SPDX-SnippetEnd
             EventType::Telemetry(TelemetryEvent::LogError) => 518,
             EventType::Telemetry(TelemetryEvent::WebhookError) => 522,
@@ -2181,7 +2237,7 @@ impl EventType {
             EventType::Telemetry(TelemetryEvent::EventsDropped) => 601,
             EventType::Telemetry(TelemetryEvent::MetricsCollected) => 135,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::MetricsStored) => 350,
             // SPDX-SnippetEnd
@@ -2240,18 +2296,13 @@ impl EventType {
             26 => Some(EventType::Acme(AcmeEvent::TokenNotFound)),
             15 => Some(EventType::Acme(AcmeEvent::Error)),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             539 => Some(EventType::Ai(AiEvent::LlmResponse)),
-
             540 => Some(EventType::Ai(AiEvent::ApiError)),
-
             621 => Some(EventType::Ai(AiEvent::Request)),
-
             622 => Some(EventType::Ai(AiEvent::SpamVerdict)),
-
             623 => Some(EventType::Ai(AiEvent::SpamSkipped)),
-
             624 => Some(EventType::Ai(AiEvent::BreakerOpen)),
             // SPDX-SnippetEnd
             647 => Some(EventType::Arc(ArcEvent::ChainInvalid)),
@@ -2266,6 +2317,7 @@ impl EventType {
             29 => Some(EventType::Auth(AuthEvent::Error)),
             578 => Some(EventType::Auth(AuthEvent::Warning)),
             260 => Some(EventType::Auth(AuthEvent::CredentialExpired)),
+            674 => Some(EventType::Auth(AuthEvent::Unavailable)),
             45 => Some(EventType::Cache(CacheEvent::Miss)),
             46 => Some(EventType::Cache(CacheEvent::Hit)),
             47 => Some(EventType::Cache(CacheEvent::Stale)),
@@ -2276,6 +2328,7 @@ impl EventType {
             595 => Some(EventType::Cache(CacheEvent::SwapMiss)),
             596 => Some(EventType::Cache(CacheEvent::SwapWrite)),
             597 => Some(EventType::Cache(CacheEvent::SwapError)),
+            671 => Some(EventType::Cache(CacheEvent::SwapSkip)),
             598 => Some(EventType::Cache(CacheEvent::SwapMetrics)),
             599 => Some(EventType::Cache(CacheEvent::SwapFlush)),
             559 => Some(EventType::Calendar(CalendarEvent::RuleExpansionError)),
@@ -2428,6 +2481,7 @@ impl EventType {
             150 => Some(EventType::Imap(ImapEvent::DeleteMailbox)),
             169 => Some(EventType::Imap(ImapEvent::RenameMailbox)),
             151 => Some(EventType::Imap(ImapEvent::Enable)),
+            680 => Some(EventType::Imap(ImapEvent::Compress)),
             153 => Some(EventType::Imap(ImapEvent::Expunge)),
             154 => Some(EventType::Imap(ImapEvent::Fetch)),
             157 => Some(EventType::Imap(ImapEvent::IdleStart)),
@@ -2528,7 +2582,7 @@ impl EventType {
             226 => Some(EventType::Limit(LimitEvent::Quota)),
             221 => Some(EventType::Limit(LimitEvent::BlobQuota)),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             536 => Some(EventType::Limit(LimitEvent::TenantQuota)),
             // SPDX-SnippetEnd
@@ -2678,31 +2732,31 @@ impl EventType {
             371 => Some(EventType::Resource(ResourceEvent::DownloadExternal)),
             584 => Some(EventType::Resource(ResourceEvent::ApplicationUpdated)),
             585 => Some(EventType::Resource(ResourceEvent::ApplicationUnpacked)),
+            682 => Some(EventType::Scheduling(SchedulingEvent::BookingCreated)),
+            683 => Some(EventType::Scheduling(SchedulingEvent::BookingConfirmed)),
+            684 => Some(EventType::Scheduling(SchedulingEvent::BookingChanged)),
+            685 => Some(EventType::Scheduling(SchedulingEvent::BookingExpired)),
+            691 => Some(EventType::Scheduling(SchedulingEvent::PollCreated)),
+            686 => Some(EventType::Scheduling(SchedulingEvent::PollFinalized)),
+            687 => Some(EventType::Scheduling(SchedulingEvent::PollChanged)),
+            688 => Some(EventType::Scheduling(SchedulingEvent::PollResponse)),
+            689 => Some(EventType::Scheduling(SchedulingEvent::MessageFailed)),
+            690 => Some(EventType::Scheduling(SchedulingEvent::RequestRefused)),
+            692 => Some(EventType::Scheduling(SchedulingEvent::VideoProviderError)),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             609 => Some(EventType::Scim(ScimEvent::Request)),
-
             610 => Some(EventType::Scim(ScimEvent::Forbidden)),
-
             611 => Some(EventType::Scim(ScimEvent::Conflict)),
-
             612 => Some(EventType::Scim(ScimEvent::Error)),
-
             613 => Some(EventType::Scim(ScimEvent::ResourceCreated)),
-
             614 => Some(EventType::Scim(ScimEvent::ResourceUpdated)),
-
             615 => Some(EventType::Scim(ScimEvent::ResourceDeleted)),
-
             616 => Some(EventType::Scim(ScimEvent::Query)),
-
             617 => Some(EventType::Scim(ScimEvent::BulkProcessed)),
-
             618 => Some(EventType::Scim(ScimEvent::BulkAborted)),
-
             619 => Some(EventType::Scim(ScimEvent::RollbackFailed)),
-
             620 => Some(EventType::Scim(ScimEvent::AttributeIgnored)),
             // SPDX-SnippetEnd
             629 => Some(EventType::SearchIndex(SearchIndexEvent::ManagerStarted)),
@@ -2726,6 +2780,10 @@ impl EventType {
             376 => Some(EventType::Server(ServerEvent::Shutdown)),
             378 => Some(EventType::Server(ServerEvent::StartupError)),
             379 => Some(EventType::Server(ServerEvent::ThreadError)),
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            // SPDX-SnippetEnd
             586 => Some(EventType::Server(ServerEvent::RecoveryMode)),
             587 => Some(EventType::Server(ServerEvent::BootstrapMode)),
             380 => Some(EventType::Sieve(SieveEvent::ActionAccept)),
@@ -2847,6 +2905,7 @@ impl EventType {
             483 => Some(EventType::Spf(SpfEvent::None)),
             488 => Some(EventType::Store(StoreEvent::AssertValueFailed)),
             501 => Some(EventType::Store(StoreEvent::FoundationdbError)),
+            672 => Some(EventType::Store(StoreEvent::FoundationdbClusterOpened)),
             505 => Some(EventType::Store(StoreEvent::MysqlError)),
             510 => Some(EventType::Store(StoreEvent::PostgresqlError)),
             512 => Some(EventType::Store(StoreEvent::RocksdbError)),
@@ -2855,6 +2914,7 @@ impl EventType {
             499 => Some(EventType::Store(StoreEvent::ElasticsearchError)),
             573 => Some(EventType::Store(StoreEvent::MeilisearchError)),
             511 => Some(EventType::Store(StoreEvent::RedisError)),
+            670 => Some(EventType::Store(StoreEvent::KeepError)),
             513 => Some(EventType::Store(StoreEvent::S3Error)),
             542 => Some(EventType::Store(StoreEvent::AzureError)),
             500 => Some(EventType::Store(StoreEvent::FilesystemError)),
@@ -2883,6 +2943,16 @@ impl EventType {
             353 => Some(EventType::Store(StoreEvent::BlobStorePurged)),
             669 => Some(EventType::Store(StoreEvent::BlobStoreRecoded)),
             352 => Some(EventType::Store(StoreEvent::DataStorePurged)),
+            673 => Some(EventType::Store(StoreEvent::DataStoreBackedUp)),
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            675 => Some(EventType::Store(StoreEvent::BlobMirrorDown)),
+            676 => Some(EventType::Store(StoreEvent::BlobMirrorUp)),
+            677 => Some(EventType::Store(StoreEvent::BlobMirrorTimeout)),
+            678 => Some(EventType::Store(StoreEvent::BlobMirrorRepair)),
+            679 => Some(EventType::Store(StoreEvent::BlobMirrorLost)),
+            // SPDX-SnippetEnd
             561 => Some(EventType::TaskManager(TaskManagerEvent::TaskAcquired)),
             133 => Some(EventType::TaskManager(TaskManagerEvent::TaskQueued)),
             354 => Some(EventType::TaskManager(TaskManagerEvent::TaskScheduled)),
@@ -2897,11 +2967,11 @@ impl EventType {
             134 => Some(EventType::TaskManager(TaskManagerEvent::SchedulerStarted)),
             351 => Some(EventType::TaskManager(TaskManagerEvent::ManagerStarted)),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             531 => Some(EventType::Telemetry(TelemetryEvent::AlertEvent)),
-
             349 => Some(EventType::Telemetry(TelemetryEvent::AlertMessage)),
+            681 => Some(EventType::Telemetry(TelemetryEvent::AlertError)),
             // SPDX-SnippetEnd
             518 => Some(EventType::Telemetry(TelemetryEvent::LogError)),
             522 => Some(EventType::Telemetry(TelemetryEvent::WebhookError)),
@@ -2916,7 +2986,7 @@ impl EventType {
             601 => Some(EventType::Telemetry(TelemetryEvent::EventsDropped)),
             135 => Some(EventType::Telemetry(TelemetryEvent::MetricsCollected)),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             350 => Some(EventType::Telemetry(TelemetryEvent::MetricsStored)),
             // SPDX-SnippetEnd
@@ -2977,7 +3047,7 @@ impl EventType {
             EventType::Resource(ResourceEvent::BadParameters) => Level::Error,
             EventType::Resource(ResourceEvent::Error) => Level::Error,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Scim(ScimEvent::RollbackFailed) => Level::Error,
             // SPDX-SnippetEnd
@@ -2994,6 +3064,7 @@ impl EventType {
             EventType::Store(StoreEvent::ElasticsearchError) => Level::Error,
             EventType::Store(StoreEvent::MeilisearchError) => Level::Error,
             EventType::Store(StoreEvent::RedisError) => Level::Error,
+            EventType::Store(StoreEvent::KeepError) => Level::Error,
             EventType::Store(StoreEvent::S3Error) => Level::Error,
             EventType::Store(StoreEvent::AzureError) => Level::Error,
             EventType::Store(StoreEvent::FilesystemError) => Level::Error,
@@ -3006,6 +3077,11 @@ impl EventType {
             EventType::Store(StoreEvent::NotSupported) => Level::Error,
             EventType::Store(StoreEvent::UnexpectedError) => Level::Error,
             EventType::Store(StoreEvent::CryptoError) => Level::Error,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorLost) => Level::Error,
+            // SPDX-SnippetEnd
             EventType::Tls(TlsEvent::NotConfigured) => Level::Error,
             EventType::Acme(AcmeEvent::AuthStart) => Level::Info,
             EventType::Acme(AcmeEvent::AuthPending) => Level::Info,
@@ -3019,12 +3095,13 @@ impl EventType {
             EventType::Acme(AcmeEvent::OrderValid) => Level::Info,
             EventType::Acme(AcmeEvent::TlsAlpnReceived) => Level::Info,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::SpamVerdict) => Level::Info,
             // SPDX-SnippetEnd
             EventType::Auth(AuthEvent::Success) => Level::Info,
             EventType::Auth(AuthEvent::ClientRegistration) => Level::Info,
+            EventType::Cache(CacheEvent::SwapSkip) => Level::Info,
             EventType::Calendar(CalendarEvent::AlarmSent) => Level::Info,
             EventType::Calendar(CalendarEvent::ItipMessageSent) => Level::Info,
             EventType::Calendar(CalendarEvent::ItipMessageReceived) => Level::Info,
@@ -3090,7 +3167,7 @@ impl EventType {
             EventType::IncomingReport(IncomingReportEvent::ArfParseFailed) => Level::Info,
             EventType::IncomingReport(IncomingReportEvent::DecompressError) => Level::Info,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota) => Level::Info,
             // SPDX-SnippetEnd
@@ -3147,16 +3224,12 @@ impl EventType {
             EventType::Resource(ResourceEvent::DownloadExternal) => Level::Info,
             EventType::Resource(ResourceEvent::ApplicationUpdated) => Level::Info,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Scim(ScimEvent::Forbidden) => Level::Info,
-
             EventType::Scim(ScimEvent::Conflict) => Level::Info,
-
             EventType::Scim(ScimEvent::ResourceCreated) => Level::Info,
-
             EventType::Scim(ScimEvent::ResourceUpdated) => Level::Info,
-
             EventType::Scim(ScimEvent::ResourceDeleted) => Level::Info,
             // SPDX-SnippetEnd
             EventType::SearchIndex(SearchIndexEvent::ManagerStarted) => Level::Info,
@@ -3171,6 +3244,10 @@ impl EventType {
             EventType::Security(SecurityEvent::Unauthorized) => Level::Info,
             EventType::Server(ServerEvent::Startup) => Level::Info,
             EventType::Server(ServerEvent::Shutdown) => Level::Info,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            // SPDX-SnippetEnd
             EventType::Sieve(SieveEvent::SendMessage) => Level::Info,
             EventType::Smtp(SmtpEvent::ConcurrencyLimitExceeded) => Level::Info,
             EventType::Smtp(SmtpEvent::TransferLimitExceeded) => Level::Info,
@@ -3220,16 +3297,24 @@ impl EventType {
             EventType::Spam(SpamEvent::ModelNotReady) => Level::Info,
             EventType::Spam(SpamEvent::ModelNotFound) => Level::Info,
             EventType::Spam(SpamEvent::RulesUpdated) => Level::Info,
+            EventType::Store(StoreEvent::FoundationdbClusterOpened) => Level::Info,
             EventType::Store(StoreEvent::BlobStorePurged) => Level::Info,
             EventType::Store(StoreEvent::BlobStoreRecoded) => Level::Info,
             EventType::Store(StoreEvent::DataStorePurged) => Level::Info,
+            EventType::Store(StoreEvent::DataStoreBackedUp) => Level::Info,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorUp) => Level::Info,
+            EventType::Store(StoreEvent::BlobMirrorRepair) => Level::Info,
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskQueued) => Level::Info,
             EventType::TaskManager(TaskManagerEvent::TaskScheduled) => Level::Info,
             EventType::TaskManager(TaskManagerEvent::TaskExpired) => Level::Info,
             EventType::TaskManager(TaskManagerEvent::SchedulerStarted) => Level::Info,
             EventType::TaskManager(TaskManagerEvent::ManagerStarted) => Level::Info,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertMessage) => Level::Info,
             // SPDX-SnippetEnd
@@ -3238,7 +3323,7 @@ impl EventType {
             EventType::Tls(TlsEvent::ExpiredCertificateRemoved) => Level::Info,
             EventType::TlsRpt(TlsRptEvent::RecordFetchError) => Level::Info,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::LlmResponse) => Level::Trace,
             // SPDX-SnippetEnd
@@ -3278,13 +3363,13 @@ impl EventType {
             EventType::Acme(AcmeEvent::TlsAlpnError) => Level::Warn,
             EventType::Acme(AcmeEvent::TokenNotFound) => Level::Warn,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::ApiError) => Level::Warn,
-
             EventType::Ai(AiEvent::BreakerOpen) => Level::Warn,
             // SPDX-SnippetEnd
             EventType::Auth(AuthEvent::TooManyAttempts) => Level::Warn,
+            EventType::Auth(AuthEvent::Unavailable) => Level::Warn,
             EventType::Cache(CacheEvent::SwapError) => Level::Warn,
             EventType::Calendar(CalendarEvent::AlarmFailed) => Level::Warn,
             EventType::Cluster(ClusterEvent::SubscriberDisconnected) => Level::Warn,
@@ -3319,8 +3404,10 @@ impl EventType {
             EventType::Network(NetworkEvent::ProxyError) => Level::Warn,
             EventType::Queue(QueueEvent::BackPressure) => Level::Warn,
             EventType::Registry(RegistryEvent::BuildWarning) => Level::Warn,
+            EventType::Scheduling(SchedulingEvent::MessageFailed) => Level::Warn,
+            EventType::Scheduling(SchedulingEvent::VideoProviderError) => Level::Warn,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Scim(ScimEvent::BulkAborted) => Level::Warn,
             // SPDX-SnippetEnd
@@ -3336,12 +3423,19 @@ impl EventType {
             EventType::Spam(SpamEvent::TrainSampleNotFound) => Level::Warn,
             EventType::Store(StoreEvent::HttpStoreError) => Level::Warn,
             EventType::Store(StoreEvent::BlobMissingMarker) => Level::Warn,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown) => Level::Warn,
+            EventType::Store(StoreEvent::BlobMirrorTimeout) => Level::Warn,
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskFailed) => Level::Warn,
             EventType::TaskManager(TaskManagerEvent::TaskStalled) => Level::Warn,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertEvent) => Level::Warn,
+            EventType::Telemetry(TelemetryEvent::AlertError) => Level::Warn,
             // SPDX-SnippetEnd
             EventType::Telemetry(TelemetryEvent::LogError) => Level::Warn,
             EventType::Telemetry(TelemetryEvent::WebhookError) => Level::Warn,
@@ -3381,18 +3475,13 @@ impl EventType {
             EventType::Acme(AcmeEvent::TokenNotFound) => "ACME token not found",
             EventType::Acme(AcmeEvent::Error) => "ACME error",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::LlmResponse) => "LLM response",
-
             EventType::Ai(AiEvent::ApiError) => "AI API error",
-
             EventType::Ai(AiEvent::Request) => "AI request completed",
-
             EventType::Ai(AiEvent::SpamVerdict) => "AI spam verdict",
-
             EventType::Ai(AiEvent::SpamSkipped) => "AI spam classifier skipped",
-
             EventType::Ai(AiEvent::BreakerOpen) => "AI model circuit breaker open",
             // SPDX-SnippetEnd
             EventType::Arc(ArcEvent::ChainInvalid) => "ARC chain invalid",
@@ -3407,6 +3496,7 @@ impl EventType {
             EventType::Auth(AuthEvent::Error) => "Authentication error",
             EventType::Auth(AuthEvent::Warning) => "Authentication warning",
             EventType::Auth(AuthEvent::CredentialExpired) => "Credential expired",
+            EventType::Auth(AuthEvent::Unavailable) => "Authentication backend unavailable",
             EventType::Cache(CacheEvent::Miss) => "Cache miss",
             EventType::Cache(CacheEvent::Hit) => "Cache hit",
             EventType::Cache(CacheEvent::Stale) => "Cache is stale",
@@ -3417,6 +3507,7 @@ impl EventType {
             EventType::Cache(CacheEvent::SwapMiss) => "Cache snapshot unavailable",
             EventType::Cache(CacheEvent::SwapWrite) => "Cache snapshot written",
             EventType::Cache(CacheEvent::SwapError) => "Cache swap tier error",
+            EventType::Cache(CacheEvent::SwapSkip) => "Cache snapshot skipped",
             EventType::Cache(CacheEvent::SwapMetrics) => "Cache swap metrics",
             EventType::Cache(CacheEvent::SwapFlush) => "Cache swap flushed",
             EventType::Calendar(CalendarEvent::RuleExpansionError) => {
@@ -3597,6 +3688,7 @@ impl EventType {
             EventType::Imap(ImapEvent::DeleteMailbox) => "IMAP DELETE mailbox command",
             EventType::Imap(ImapEvent::RenameMailbox) => "IMAP RENAME mailbox command",
             EventType::Imap(ImapEvent::Enable) => "IMAP ENABLE command",
+            EventType::Imap(ImapEvent::Compress) => "IMAP COMPRESS command",
             EventType::Imap(ImapEvent::Expunge) => "IMAP EXPUNGE command",
             EventType::Imap(ImapEvent::Fetch) => "IMAP FETCH command",
             EventType::Imap(ImapEvent::IdleStart) => "IMAP IDLE start",
@@ -3709,7 +3801,7 @@ impl EventType {
             EventType::Limit(LimitEvent::Quota) => "Quota limit reached",
             EventType::Limit(LimitEvent::BlobQuota) => "Blob quota limit reached",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota) => "Tenant quota limit reached",
             // SPDX-SnippetEnd
@@ -3905,31 +3997,31 @@ impl EventType {
             EventType::Resource(ResourceEvent::ApplicationUnpacked) => {
                 "Application resource unpacked"
             }
+            EventType::Scheduling(SchedulingEvent::BookingCreated) => "Booking created",
+            EventType::Scheduling(SchedulingEvent::BookingConfirmed) => "Booking confirmed",
+            EventType::Scheduling(SchedulingEvent::BookingChanged) => "Booking changed",
+            EventType::Scheduling(SchedulingEvent::BookingExpired) => "Booking released",
+            EventType::Scheduling(SchedulingEvent::PollCreated) => "Poll created",
+            EventType::Scheduling(SchedulingEvent::PollFinalized) => "Poll finalized",
+            EventType::Scheduling(SchedulingEvent::PollChanged) => "Poll status changed",
+            EventType::Scheduling(SchedulingEvent::PollResponse) => "Poll response saved",
+            EventType::Scheduling(SchedulingEvent::MessageFailed) => "Scheduling email failed",
+            EventType::Scheduling(SchedulingEvent::RequestRefused) => "Public page request refused",
+            EventType::Scheduling(SchedulingEvent::VideoProviderError) => "Video provider error",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Scim(ScimEvent::Request) => "SCIM request handled",
-
             EventType::Scim(ScimEvent::Forbidden) => "SCIM operation forbidden",
-
             EventType::Scim(ScimEvent::Conflict) => "SCIM resource conflict",
-
             EventType::Scim(ScimEvent::Error) => "SCIM request failed",
-
             EventType::Scim(ScimEvent::ResourceCreated) => "SCIM resource created",
-
             EventType::Scim(ScimEvent::ResourceUpdated) => "SCIM resource updated",
-
             EventType::Scim(ScimEvent::ResourceDeleted) => "SCIM resource deleted",
-
             EventType::Scim(ScimEvent::Query) => "SCIM query executed",
-
             EventType::Scim(ScimEvent::BulkProcessed) => "SCIM bulk request processed",
-
             EventType::Scim(ScimEvent::BulkAborted) => "SCIM bulk request aborted",
-
             EventType::Scim(ScimEvent::RollbackFailed) => "SCIM rollback failed",
-
             EventType::Scim(ScimEvent::AttributeIgnored) => "SCIM attribute ignored",
             // SPDX-SnippetEnd
             EventType::SearchIndex(SearchIndexEvent::ManagerStarted) => {
@@ -3969,6 +4061,10 @@ impl EventType {
             EventType::Server(ServerEvent::Shutdown) => "Shutting down Stalwart Server",
             EventType::Server(ServerEvent::StartupError) => "Server startup error",
             EventType::Server(ServerEvent::ThreadError) => "Server thread error",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            // SPDX-SnippetEnd
             EventType::Server(ServerEvent::RecoveryMode) => "Server started in recovery mode",
             EventType::Server(ServerEvent::BootstrapMode) => "Server started in bootstrap mode",
             EventType::Sieve(SieveEvent::ActionAccept) => "Sieve action: Accept",
@@ -4096,6 +4192,9 @@ impl EventType {
                 "Another process modified the record"
             }
             EventType::Store(StoreEvent::FoundationdbError) => "FoundationDB error",
+            EventType::Store(StoreEvent::FoundationdbClusterOpened) => {
+                "FoundationDB cluster opened"
+            }
             EventType::Store(StoreEvent::MysqlError) => "MySQL error",
             EventType::Store(StoreEvent::PostgresqlError) => "PostgreSQL error",
             EventType::Store(StoreEvent::RocksdbError) => "RocksDB error",
@@ -4104,6 +4203,7 @@ impl EventType {
             EventType::Store(StoreEvent::ElasticsearchError) => "ElasticSearch error",
             EventType::Store(StoreEvent::MeilisearchError) => "Meilisearch error",
             EventType::Store(StoreEvent::RedisError) => "Redis error",
+            EventType::Store(StoreEvent::KeepError) => "Stalwart Keep error",
             EventType::Store(StoreEvent::S3Error) => "S3 error",
             EventType::Store(StoreEvent::AzureError) => "Azure error",
             EventType::Store(StoreEvent::FilesystemError) => "Filesystem error",
@@ -4132,6 +4232,16 @@ impl EventType {
             EventType::Store(StoreEvent::BlobStorePurged) => "Blob store purge completed",
             EventType::Store(StoreEvent::BlobStoreRecoded) => "Blob store shard recoded",
             EventType::Store(StoreEvent::DataStorePurged) => "Data store purge completed",
+            EventType::Store(StoreEvent::DataStoreBackedUp) => "Data store backup completed",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown) => "Mirrored blob store side down",
+            EventType::Store(StoreEvent::BlobMirrorUp) => "Mirrored blob store side recovered",
+            EventType::Store(StoreEvent::BlobMirrorTimeout) => "Mirrored blob store side timed out",
+            EventType::Store(StoreEvent::BlobMirrorRepair) => "Mirrored blob store repaired",
+            EventType::Store(StoreEvent::BlobMirrorLost) => "Blob missing from both mirror sides",
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskAcquired) => "Task acquired from queue",
             EventType::TaskManager(TaskManagerEvent::TaskQueued) => "Task queued for processing",
             EventType::TaskManager(TaskManagerEvent::TaskScheduled) => {
@@ -4152,11 +4262,11 @@ impl EventType {
             EventType::TaskManager(TaskManagerEvent::SchedulerStarted) => "Task scheduler started",
             EventType::TaskManager(TaskManagerEvent::ManagerStarted) => "Task manager started",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertEvent) => "Alert event triggered",
-
             EventType::Telemetry(TelemetryEvent::AlertMessage) => "Alert message sent",
+            EventType::Telemetry(TelemetryEvent::AlertError) => "Alert notification failed",
             // SPDX-SnippetEnd
             EventType::Telemetry(TelemetryEvent::LogError) => "Log collector error",
             EventType::Telemetry(TelemetryEvent::WebhookError) => "Webhook collector error",
@@ -4173,7 +4283,7 @@ impl EventType {
             EventType::Telemetry(TelemetryEvent::EventsDropped) => "Telemetry events dropped",
             EventType::Telemetry(TelemetryEvent::MetricsCollected) => "Metrics collected",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::MetricsStored) => "Metric store",
             // SPDX-SnippetEnd
@@ -4225,6 +4335,9 @@ impl EventType {
             EventType::Auth(AuthEvent::ClientRegistration) => "Authentication error",
             EventType::Auth(AuthEvent::Error) => "Authentication error",
             EventType::Auth(AuthEvent::CredentialExpired) => "Credential expired",
+            EventType::Auth(AuthEvent::Unavailable) => {
+                "Authentication service temporarily unavailable, please try again later"
+            }
             EventType::Cache(CacheEvent::Miss) => "Cache miss",
             EventType::Cache(CacheEvent::Hit) => "Cache hit",
             EventType::Cache(CacheEvent::Stale) => "Cache stale",
@@ -4235,6 +4348,7 @@ impl EventType {
             EventType::Cache(CacheEvent::SwapMiss) => "Cache snapshot unavailable",
             EventType::Cache(CacheEvent::SwapWrite) => "Cache snapshot written",
             EventType::Cache(CacheEvent::SwapError) => "Cache swap error",
+            EventType::Cache(CacheEvent::SwapSkip) => "Cache snapshot skipped",
             EventType::Cache(CacheEvent::SwapMetrics) => "Cache swap metrics",
             EventType::Cache(CacheEvent::SwapFlush) => "Cache swap flushed",
             EventType::Imap(ImapEvent::ConnectionStart) => "IMAP error",
@@ -4253,6 +4367,7 @@ impl EventType {
             EventType::Imap(ImapEvent::DeleteMailbox) => "IMAP error",
             EventType::Imap(ImapEvent::RenameMailbox) => "IMAP error",
             EventType::Imap(ImapEvent::Enable) => "IMAP error",
+            EventType::Imap(ImapEvent::Compress) => "IMAP error",
             EventType::Imap(ImapEvent::Expunge) => "IMAP error",
             EventType::Imap(ImapEvent::Fetch) => "IMAP error",
             EventType::Imap(ImapEvent::IdleStart) => "IMAP error",
@@ -4321,7 +4436,7 @@ impl EventType {
             EventType::Limit(LimitEvent::Quota) => "Quota exceeded",
             EventType::Limit(LimitEvent::BlobQuota) => "Blob quota exceeded",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota) => "Tenant quota exceeded",
             // SPDX-SnippetEnd
@@ -4464,6 +4579,9 @@ impl EventType {
                 "Another process has modified the value"
             }
             EventType::Store(StoreEvent::FoundationdbError) => "FoundationDB error",
+            EventType::Store(StoreEvent::FoundationdbClusterOpened) => {
+                "FoundationDB cluster opened"
+            }
             EventType::Store(StoreEvent::MysqlError) => "MySQL error",
             EventType::Store(StoreEvent::PostgresqlError) => "PostgreSQL error",
             EventType::Store(StoreEvent::RocksdbError) => "RocksDB error",
@@ -4472,6 +4590,7 @@ impl EventType {
             EventType::Store(StoreEvent::ElasticsearchError) => "ElasticSearch error",
             EventType::Store(StoreEvent::MeilisearchError) => "Store error",
             EventType::Store(StoreEvent::RedisError) => "Redis error",
+            EventType::Store(StoreEvent::KeepError) => "Stalwart Keep error",
             EventType::Store(StoreEvent::S3Error) => "S3 error",
             EventType::Store(StoreEvent::AzureError) => "Azure error",
             EventType::Store(StoreEvent::FilesystemError) => "Filesystem error",
@@ -4496,6 +4615,21 @@ impl EventType {
             EventType::Store(StoreEvent::LdapQuery) => "Store error",
             EventType::Store(StoreEvent::LdapWarning) => "Store error",
             EventType::Store(StoreEvent::HttpStoreFetch) => "Store error",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown) => "Mirrored blob store side is down",
+            EventType::Store(StoreEvent::BlobMirrorUp) => "Mirrored blob store side is up",
+            EventType::Store(StoreEvent::BlobMirrorTimeout) => {
+                "Mirrored blob store operation timed out"
+            }
+            EventType::Store(StoreEvent::BlobMirrorRepair) => {
+                "Mirrored blob store repair batch completed"
+            }
+            EventType::Store(StoreEvent::BlobMirrorLost) => {
+                "Blob missing from both sides of the mirrored blob store"
+            }
+            // SPDX-SnippetEnd
             _ => "Internal Server Error",
         }
     }
@@ -4513,16 +4647,12 @@ impl EventType {
             EventType::Acme(AcmeEvent::TokenNotFound) => "stalwart.acme.token_not_found",
             EventType::Acme(AcmeEvent::Error) => "stalwart.acme.error",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::ApiError) => "stalwart.ai.api_error",
-
             EventType::Ai(AiEvent::Request) => "stalwart.ai.request",
-
             EventType::Ai(AiEvent::SpamVerdict) => "stalwart.ai.spam_verdict",
-
             EventType::Ai(AiEvent::SpamSkipped) => "stalwart.ai.spam_skipped",
-
             EventType::Ai(AiEvent::BreakerOpen) => "stalwart.ai.breaker_open",
             // SPDX-SnippetEnd
             EventType::Arc(ArcEvent::ChainInvalid) => "stalwart.arc.chain_invalid",
@@ -4773,7 +4903,7 @@ impl EventType {
             EventType::Limit(LimitEvent::Quota) => "stalwart.limit.quota",
             EventType::Limit(LimitEvent::BlobQuota) => "stalwart.limit.blob_quota",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota) => "stalwart.limit.tenant_quota",
             // SPDX-SnippetEnd
@@ -5045,6 +5175,13 @@ impl EventType {
             EventType::Store(StoreEvent::BlobRead) => "stalwart.store.blob_read",
             EventType::Store(StoreEvent::BlobWrite) => "stalwart.store.blob_write",
             EventType::Store(StoreEvent::BlobDelete) => "stalwart.store.blob_delete",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown) => "stalwart.store.blob_mirror_down",
+            EventType::Store(StoreEvent::BlobMirrorTimeout) => "stalwart.store.blob_mirror_timeout",
+            EventType::Store(StoreEvent::BlobMirrorLost) => "stalwart.store.blob_mirror_lost",
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskFailed) => {
                 "stalwart.task_manager.task_failed"
             }
@@ -5064,10 +5201,9 @@ impl EventType {
                 "stalwart.task_manager.metadata_not_found"
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertEvent) => "stalwart.telemetry.alert_event",
-
             EventType::Telemetry(TelemetryEvent::AlertMessage) => {
                 "stalwart.telemetry.alert_message"
             }
@@ -5111,16 +5247,12 @@ impl EventType {
             EventType::Acme(AcmeEvent::TokenNotFound) => "stalwart_acme_token_not_found_total",
             EventType::Acme(AcmeEvent::Error) => "stalwart_acme_error_total",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::ApiError) => "stalwart_ai_api_error_total",
-
             EventType::Ai(AiEvent::Request) => "stalwart_ai_request_total",
-
             EventType::Ai(AiEvent::SpamVerdict) => "stalwart_ai_spam_verdict_total",
-
             EventType::Ai(AiEvent::SpamSkipped) => "stalwart_ai_spam_skipped_total",
-
             EventType::Ai(AiEvent::BreakerOpen) => "stalwart_ai_breaker_open_total",
             // SPDX-SnippetEnd
             EventType::Arc(ArcEvent::ChainInvalid) => "stalwart_arc_chain_invalid_total",
@@ -5425,7 +5557,7 @@ impl EventType {
             EventType::Limit(LimitEvent::Quota) => "stalwart_limit_quota_total",
             EventType::Limit(LimitEvent::BlobQuota) => "stalwart_limit_blob_quota_total",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota) => "stalwart_limit_tenant_quota_total",
             // SPDX-SnippetEnd
@@ -5765,6 +5897,15 @@ impl EventType {
             EventType::Store(StoreEvent::BlobRead) => "stalwart_store_blob_read_total",
             EventType::Store(StoreEvent::BlobWrite) => "stalwart_store_blob_write_total",
             EventType::Store(StoreEvent::BlobDelete) => "stalwart_store_blob_delete_total",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown) => "stalwart_store_blob_mirror_down_total",
+            EventType::Store(StoreEvent::BlobMirrorTimeout) => {
+                "stalwart_store_blob_mirror_timeout_total"
+            }
+            EventType::Store(StoreEvent::BlobMirrorLost) => "stalwart_store_blob_mirror_lost_total",
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskFailed) => {
                 "stalwart_task_manager_task_failed_total"
             }
@@ -5784,12 +5925,11 @@ impl EventType {
                 "stalwart_task_manager_metadata_not_found_total"
             }
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertEvent) => {
                 "stalwart_telemetry_alert_event_total"
             }
-
             EventType::Telemetry(TelemetryEvent::AlertMessage) => {
                 "stalwart_telemetry_alert_message_total"
             }
@@ -5841,7 +5981,7 @@ impl EventType {
             EventType::Acme(AcmeEvent::TokenNotFound),
             EventType::Acme(AcmeEvent::Error),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Ai(AiEvent::LlmResponse),
             EventType::Ai(AiEvent::ApiError),
@@ -5862,6 +6002,7 @@ impl EventType {
             EventType::Auth(AuthEvent::Error),
             EventType::Auth(AuthEvent::Warning),
             EventType::Auth(AuthEvent::CredentialExpired),
+            EventType::Auth(AuthEvent::Unavailable),
             EventType::Cache(CacheEvent::Miss),
             EventType::Cache(CacheEvent::Hit),
             EventType::Cache(CacheEvent::Stale),
@@ -5872,6 +6013,7 @@ impl EventType {
             EventType::Cache(CacheEvent::SwapMiss),
             EventType::Cache(CacheEvent::SwapWrite),
             EventType::Cache(CacheEvent::SwapError),
+            EventType::Cache(CacheEvent::SwapSkip),
             EventType::Cache(CacheEvent::SwapMetrics),
             EventType::Cache(CacheEvent::SwapFlush),
             EventType::Calendar(CalendarEvent::RuleExpansionError),
@@ -6024,6 +6166,7 @@ impl EventType {
             EventType::Imap(ImapEvent::DeleteMailbox),
             EventType::Imap(ImapEvent::RenameMailbox),
             EventType::Imap(ImapEvent::Enable),
+            EventType::Imap(ImapEvent::Compress),
             EventType::Imap(ImapEvent::Expunge),
             EventType::Imap(ImapEvent::Fetch),
             EventType::Imap(ImapEvent::IdleStart),
@@ -6106,7 +6249,7 @@ impl EventType {
             EventType::Limit(LimitEvent::Quota),
             EventType::Limit(LimitEvent::BlobQuota),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Limit(LimitEvent::TenantQuota),
             // SPDX-SnippetEnd
@@ -6236,8 +6379,19 @@ impl EventType {
             EventType::Resource(ResourceEvent::DownloadExternal),
             EventType::Resource(ResourceEvent::ApplicationUpdated),
             EventType::Resource(ResourceEvent::ApplicationUnpacked),
+            EventType::Scheduling(SchedulingEvent::BookingCreated),
+            EventType::Scheduling(SchedulingEvent::BookingConfirmed),
+            EventType::Scheduling(SchedulingEvent::BookingChanged),
+            EventType::Scheduling(SchedulingEvent::BookingExpired),
+            EventType::Scheduling(SchedulingEvent::PollCreated),
+            EventType::Scheduling(SchedulingEvent::PollFinalized),
+            EventType::Scheduling(SchedulingEvent::PollChanged),
+            EventType::Scheduling(SchedulingEvent::PollResponse),
+            EventType::Scheduling(SchedulingEvent::MessageFailed),
+            EventType::Scheduling(SchedulingEvent::RequestRefused),
+            EventType::Scheduling(SchedulingEvent::VideoProviderError),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Scim(ScimEvent::Request),
             EventType::Scim(ScimEvent::Forbidden),
@@ -6273,6 +6427,10 @@ impl EventType {
             EventType::Server(ServerEvent::Shutdown),
             EventType::Server(ServerEvent::StartupError),
             EventType::Server(ServerEvent::ThreadError),
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            // SPDX-SnippetEnd
             EventType::Server(ServerEvent::RecoveryMode),
             EventType::Server(ServerEvent::BootstrapMode),
             EventType::Sieve(SieveEvent::ActionAccept),
@@ -6394,6 +6552,7 @@ impl EventType {
             EventType::Spf(SpfEvent::None),
             EventType::Store(StoreEvent::AssertValueFailed),
             EventType::Store(StoreEvent::FoundationdbError),
+            EventType::Store(StoreEvent::FoundationdbClusterOpened),
             EventType::Store(StoreEvent::MysqlError),
             EventType::Store(StoreEvent::PostgresqlError),
             EventType::Store(StoreEvent::RocksdbError),
@@ -6402,6 +6561,7 @@ impl EventType {
             EventType::Store(StoreEvent::ElasticsearchError),
             EventType::Store(StoreEvent::MeilisearchError),
             EventType::Store(StoreEvent::RedisError),
+            EventType::Store(StoreEvent::KeepError),
             EventType::Store(StoreEvent::S3Error),
             EventType::Store(StoreEvent::AzureError),
             EventType::Store(StoreEvent::FilesystemError),
@@ -6430,6 +6590,16 @@ impl EventType {
             EventType::Store(StoreEvent::BlobStorePurged),
             EventType::Store(StoreEvent::BlobStoreRecoded),
             EventType::Store(StoreEvent::DataStorePurged),
+            EventType::Store(StoreEvent::DataStoreBackedUp),
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            EventType::Store(StoreEvent::BlobMirrorDown),
+            EventType::Store(StoreEvent::BlobMirrorUp),
+            EventType::Store(StoreEvent::BlobMirrorTimeout),
+            EventType::Store(StoreEvent::BlobMirrorRepair),
+            EventType::Store(StoreEvent::BlobMirrorLost),
+            // SPDX-SnippetEnd
             EventType::TaskManager(TaskManagerEvent::TaskAcquired),
             EventType::TaskManager(TaskManagerEvent::TaskQueued),
             EventType::TaskManager(TaskManagerEvent::TaskScheduled),
@@ -6444,10 +6614,11 @@ impl EventType {
             EventType::TaskManager(TaskManagerEvent::SchedulerStarted),
             EventType::TaskManager(TaskManagerEvent::ManagerStarted),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::AlertEvent),
             EventType::Telemetry(TelemetryEvent::AlertMessage),
+            EventType::Telemetry(TelemetryEvent::AlertError),
             // SPDX-SnippetEnd
             EventType::Telemetry(TelemetryEvent::LogError),
             EventType::Telemetry(TelemetryEvent::WebhookError),
@@ -6458,7 +6629,7 @@ impl EventType {
             EventType::Telemetry(TelemetryEvent::EventsDropped),
             EventType::Telemetry(TelemetryEvent::MetricsCollected),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             EventType::Telemetry(TelemetryEvent::MetricsStored),
             // SPDX-SnippetEnd
@@ -6497,9 +6668,8 @@ impl EventType {
 
 impl MetricType {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub fn parse(value: &str) -> Option<Self> {
         hashify::map! {
             value.as_bytes(),
@@ -6880,6 +7050,9 @@ impl MetricType {
             b"store.blob-read" => MetricType::StoreBlobRead,
             b"store.blob-write" => MetricType::StoreBlobWrite,
             b"store.blob-delete" => MetricType::StoreBlobDelete,
+            b"store.blob-mirror-down" => MetricType::StoreBlobMirrorDown,
+            b"store.blob-mirror-timeout" => MetricType::StoreBlobMirrorTimeout,
+            b"store.blob-mirror-lost" => MetricType::StoreBlobMirrorLost,
             b"task-manager.pending" => MetricType::TaskManagerPending,
             b"task-manager.due" => MetricType::TaskManagerDue,
             b"task-manager.task-failed" => MetricType::TaskManagerTaskFailed,
@@ -6916,22 +7089,15 @@ impl MetricType {
             MetricType::AcmeTokenNotFound => "acme.token-not-found",
             MetricType::AcmeError => "acme.error",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => "ai.request-time",
-
             MetricType::AiInputTokens => "ai.input-tokens",
-
             MetricType::AiOutputTokens => "ai.output-tokens",
-
             MetricType::AiApiError => "ai.api-error",
-
             MetricType::AiRequest => "ai.request",
-
             MetricType::AiSpamVerdict => "ai.spam-verdict",
-
             MetricType::AiSpamSkipped => "ai.spam-skipped",
-
             MetricType::AiBreakerOpen => "ai.breaker-open",
             // SPDX-SnippetEnd
             MetricType::ArcChainInvalid => "arc.chain-invalid",
@@ -7102,7 +7268,7 @@ impl MetricType {
             MetricType::LimitQuota => "limit.quota",
             MetricType::LimitBlobQuota => "limit.blob-quota",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::LimitTenantQuota => "limit.tenant-quota",
             // SPDX-SnippetEnd
@@ -7190,7 +7356,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts => "search-index.pending-contacts",
             MetricType::SearchIndexPendingFile => "search-index.pending-file",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => "search-index.pending-tracing",
             // SPDX-SnippetEnd
@@ -7312,6 +7478,13 @@ impl MetricType {
             MetricType::StoreBlobRead => "store.blob-read",
             MetricType::StoreBlobWrite => "store.blob-write",
             MetricType::StoreBlobDelete => "store.blob-delete",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            MetricType::StoreBlobMirrorDown => "store.blob-mirror-down",
+            MetricType::StoreBlobMirrorTimeout => "store.blob-mirror-timeout",
+            MetricType::StoreBlobMirrorLost => "store.blob-mirror-lost",
+            // SPDX-SnippetEnd
             MetricType::TaskManagerPending => "task-manager.pending",
             MetricType::TaskManagerDue => "task-manager.due",
             MetricType::TaskManagerTaskFailed => "task-manager.task-failed",
@@ -7321,10 +7494,9 @@ impl MetricType {
             MetricType::TaskManagerBlobNotFound => "task-manager.blob-not-found",
             MetricType::TaskManagerMetadataNotFound => "task-manager.metadata-not-found",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::TelemetryAlertEvent => "telemetry.alert-event",
-
             MetricType::TelemetryAlertMessage => "telemetry.alert-message",
             // SPDX-SnippetEnd
             MetricType::TelemetryLogError => "telemetry.log-error",
@@ -7352,22 +7524,15 @@ impl MetricType {
             MetricType::AcmeTokenNotFound => 33,
             MetricType::AcmeError => 34,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => 333,
-
             MetricType::AiInputTokens => 334,
-
             MetricType::AiOutputTokens => 335,
-
             MetricType::AiApiError => 332,
-
             MetricType::AiRequest => 328,
-
             MetricType::AiSpamVerdict => 329,
-
             MetricType::AiSpamSkipped => 330,
-
             MetricType::AiBreakerOpen => 331,
             // SPDX-SnippetEnd
             MetricType::ArcChainInvalid => 379,
@@ -7534,7 +7699,7 @@ impl MetricType {
             MetricType::LimitQuota => 141,
             MetricType::LimitBlobQuota => 142,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::LimitTenantQuota => 143,
             // SPDX-SnippetEnd
@@ -7616,7 +7781,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts => 356,
             MetricType::SearchIndexPendingFile => 357,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => 358,
             // SPDX-SnippetEnd
@@ -7738,6 +7903,13 @@ impl MetricType {
             MetricType::StoreBlobRead => 309,
             MetricType::StoreBlobWrite => 310,
             MetricType::StoreBlobDelete => 311,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            MetricType::StoreBlobMirrorDown => 399,
+            MetricType::StoreBlobMirrorTimeout => 400,
+            MetricType::StoreBlobMirrorLost => 401,
+            // SPDX-SnippetEnd
             MetricType::TaskManagerPending => 363,
             MetricType::TaskManagerDue => 364,
             MetricType::TaskManagerTaskFailed => 361,
@@ -7747,10 +7919,9 @@ impl MetricType {
             MetricType::TaskManagerBlobNotFound => 312,
             MetricType::TaskManagerMetadataNotFound => 313,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::TelemetryAlertEvent => 322,
-
             MetricType::TelemetryAlertMessage => 196,
             // SPDX-SnippetEnd
             MetricType::TelemetryLogError => 314,
@@ -7776,22 +7947,15 @@ impl MetricType {
             33 => Some(MetricType::AcmeTokenNotFound),
             34 => Some(MetricType::AcmeError),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             333 => Some(MetricType::AiRequestTime),
-
             334 => Some(MetricType::AiInputTokens),
-
             335 => Some(MetricType::AiOutputTokens),
-
             332 => Some(MetricType::AiApiError),
-
             328 => Some(MetricType::AiRequest),
-
             329 => Some(MetricType::AiSpamVerdict),
-
             330 => Some(MetricType::AiSpamSkipped),
-
             331 => Some(MetricType::AiBreakerOpen),
             // SPDX-SnippetEnd
             379 => Some(MetricType::ArcChainInvalid),
@@ -7958,7 +8122,7 @@ impl MetricType {
             141 => Some(MetricType::LimitQuota),
             142 => Some(MetricType::LimitBlobQuota),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             143 => Some(MetricType::LimitTenantQuota),
             // SPDX-SnippetEnd
@@ -8040,7 +8204,7 @@ impl MetricType {
             356 => Some(MetricType::SearchIndexPendingContacts),
             357 => Some(MetricType::SearchIndexPendingFile),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             358 => Some(MetricType::SearchIndexPendingTracing),
             // SPDX-SnippetEnd
@@ -8162,6 +8326,13 @@ impl MetricType {
             309 => Some(MetricType::StoreBlobRead),
             310 => Some(MetricType::StoreBlobWrite),
             311 => Some(MetricType::StoreBlobDelete),
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            399 => Some(MetricType::StoreBlobMirrorDown),
+            400 => Some(MetricType::StoreBlobMirrorTimeout),
+            401 => Some(MetricType::StoreBlobMirrorLost),
+            // SPDX-SnippetEnd
             363 => Some(MetricType::TaskManagerPending),
             364 => Some(MetricType::TaskManagerDue),
             361 => Some(MetricType::TaskManagerTaskFailed),
@@ -8171,10 +8342,9 @@ impl MetricType {
             312 => Some(MetricType::TaskManagerBlobNotFound),
             313 => Some(MetricType::TaskManagerMetadataNotFound),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             322 => Some(MetricType::TelemetryAlertEvent),
-
             196 => Some(MetricType::TelemetryAlertMessage),
             // SPDX-SnippetEnd
             314 => Some(MetricType::TelemetryLogError),
@@ -8201,16 +8371,12 @@ impl MetricType {
             MetricType::AcmeTokenNotFound => 26,
             MetricType::AcmeError => 15,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiApiError => 540,
-
             MetricType::AiRequest => 621,
-
             MetricType::AiSpamVerdict => 622,
-
             MetricType::AiSpamSkipped => 623,
-
             MetricType::AiBreakerOpen => 624,
             // SPDX-SnippetEnd
             MetricType::ArcChainInvalid => 647,
@@ -8363,7 +8529,7 @@ impl MetricType {
             MetricType::LimitQuota => 226,
             MetricType::LimitBlobQuota => 221,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::LimitTenantQuota => 536,
             // SPDX-SnippetEnd
@@ -8541,6 +8707,13 @@ impl MetricType {
             MetricType::StoreBlobRead => 491,
             MetricType::StoreBlobWrite => 492,
             MetricType::StoreBlobDelete => 489,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            MetricType::StoreBlobMirrorDown => 675,
+            MetricType::StoreBlobMirrorTimeout => 677,
+            MetricType::StoreBlobMirrorLost => 679,
+            // SPDX-SnippetEnd
             MetricType::TaskManagerTaskFailed => 570,
             MetricType::TaskManagerTaskRetry => 48,
             MetricType::TaskManagerTaskStalled => 651,
@@ -8548,10 +8721,9 @@ impl MetricType {
             MetricType::TaskManagerBlobNotFound => 125,
             MetricType::TaskManagerMetadataNotFound => 129,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::TelemetryAlertEvent => 531,
-
             MetricType::TelemetryAlertMessage => 349,
             // SPDX-SnippetEnd
             MetricType::TelemetryLogError => 518,
@@ -8577,22 +8749,15 @@ impl MetricType {
             MetricType::AcmeTokenNotFound => "ACME token not found",
             MetricType::AcmeError => "ACME error",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => "AI request duration",
-
             MetricType::AiInputTokens => "AI input tokens per request",
-
             MetricType::AiOutputTokens => "AI output tokens per request",
-
             MetricType::AiApiError => "AI API error",
-
             MetricType::AiRequest => "AI request completed",
-
             MetricType::AiSpamVerdict => "AI spam verdict",
-
             MetricType::AiSpamSkipped => "AI spam classifier skipped",
-
             MetricType::AiBreakerOpen => "AI model circuit breaker open",
             // SPDX-SnippetEnd
             MetricType::ArcChainInvalid => "ARC chain invalid",
@@ -8769,7 +8934,7 @@ impl MetricType {
             MetricType::LimitQuota => "Quota limit reached",
             MetricType::LimitBlobQuota => "Blob quota limit reached",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::LimitTenantQuota => "Tenant quota limit reached",
             // SPDX-SnippetEnd
@@ -8859,7 +9024,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts => "Contacts waiting to be indexed",
             MetricType::SearchIndexPendingFile => "Files waiting to be indexed",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => "Traces waiting to be indexed",
             // SPDX-SnippetEnd
@@ -8985,6 +9150,13 @@ impl MetricType {
             MetricType::StoreBlobRead => "Blob read operation",
             MetricType::StoreBlobWrite => "Blob write operation",
             MetricType::StoreBlobDelete => "Blob delete operation",
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            MetricType::StoreBlobMirrorDown => "Mirrored blob store side down",
+            MetricType::StoreBlobMirrorTimeout => "Mirrored blob store side timed out",
+            MetricType::StoreBlobMirrorLost => "Blob missing from both mirror sides",
+            // SPDX-SnippetEnd
             MetricType::TaskManagerPending => "Tasks queued in the task manager",
             MetricType::TaskManagerDue => "Tasks due for execution that have not run yet",
             MetricType::TaskManagerTaskFailed => "Task failed permanently",
@@ -8994,10 +9166,9 @@ impl MetricType {
             MetricType::TaskManagerBlobNotFound => "Blob not found for task",
             MetricType::TaskManagerMetadataNotFound => "Metadata not found for task",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::TelemetryAlertEvent => "Alert event triggered",
-
             MetricType::TelemetryAlertMessage => "Alert message sent",
             // SPDX-SnippetEnd
             MetricType::TelemetryLogError => "Log collector error",
@@ -9373,27 +9544,22 @@ impl MetricType {
             | MetricType::TelemetryJournalError
             | MetricType::TelemetryEventsDropped
             | MetricType::TlsHandshakeError => "count",
-            // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-            // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiApiError
             | MetricType::AiRequest
             | MetricType::AiSpamVerdict
             | MetricType::AiSpamSkipped
             | MetricType::AiBreakerOpen
             | MetricType::LimitTenantQuota
+            | MetricType::StoreBlobMirrorDown
+            | MetricType::StoreBlobMirrorTimeout
+            | MetricType::StoreBlobMirrorLost
             | MetricType::TelemetryAlertEvent
             | MetricType::TelemetryAlertMessage => "count",
-            // SPDX-SnippetEnd
             MetricType::SearchIndexPendingEmail
             | MetricType::SearchIndexPendingCalendar
             | MetricType::SearchIndexPendingContacts
             | MetricType::SearchIndexPendingFile => "documents",
-            // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-            // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => "documents",
-            // SPDX-SnippetEnd
             MetricType::DomainCount => "domains",
             MetricType::QueueCount => "messages",
             MetricType::DeliveryTotalTime
@@ -9410,18 +9576,10 @@ impl MetricType {
             | MetricType::StoreDataWriteTime
             | MetricType::StoreBlobReadTime
             | MetricType::StoreBlobWriteTime => "milliseconds",
-            // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-            // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => "milliseconds",
-            // SPDX-SnippetEnd
             MetricType::CacheSwapPending => "snapshots",
             MetricType::TaskManagerPending | MetricType::TaskManagerDue => "tasks",
-            // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-            // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiInputTokens | MetricType::AiOutputTokens => "tokens",
-            // SPDX-SnippetEnd
             MetricType::UserCount => "users",
         }
     }
@@ -9429,12 +9587,10 @@ impl MetricType {
     pub fn otel_name(&self) -> &'static str {
         match self {
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => "stalwart.ai.request_time",
-
             MetricType::AiInputTokens => "stalwart.ai.input_tokens",
-
             MetricType::AiOutputTokens => "stalwart.ai.output_tokens",
             // SPDX-SnippetEnd
             MetricType::CacheMessagesSize => "stalwart.cache.messages_size",
@@ -9462,7 +9618,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts => "stalwart.search_index.pending_contacts",
             MetricType::SearchIndexPendingFile => "stalwart.search_index.pending_file",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => "stalwart.search_index.pending_tracing",
             // SPDX-SnippetEnd
@@ -9487,12 +9643,10 @@ impl MetricType {
     pub fn otel_unit(&self) -> &'static str {
         match self {
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => "s",
-
             MetricType::AiInputTokens => "{token}",
-
             MetricType::AiOutputTokens => "{token}",
             // SPDX-SnippetEnd
             MetricType::CacheMessagesSize => "By",
@@ -9520,7 +9674,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts => "{document}",
             MetricType::SearchIndexPendingFile => "{document}",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => "{document}",
             // SPDX-SnippetEnd
@@ -9545,12 +9699,10 @@ impl MetricType {
     pub fn prom_name(&self) -> &'static str {
         match self {
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => "stalwart_ai_request_time_seconds",
-
             MetricType::AiInputTokens => "stalwart_ai_input_tokens",
-
             MetricType::AiOutputTokens => "stalwart_ai_output_tokens",
             // SPDX-SnippetEnd
             MetricType::CacheMessagesSize => "stalwart_cache_messages_size_bytes",
@@ -9578,7 +9730,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts => "stalwart_search_index_pending_contacts",
             MetricType::SearchIndexPendingFile => "stalwart_search_index_pending_file",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => "stalwart_search_index_pending_tracing",
             // SPDX-SnippetEnd
@@ -9603,12 +9755,10 @@ impl MetricType {
     pub fn prom_unit(&self) -> &'static str {
         match self {
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime => "seconds",
-
             MetricType::AiInputTokens => "",
-
             MetricType::AiOutputTokens => "",
             // SPDX-SnippetEnd
             MetricType::CacheMessagesSize => "bytes",
@@ -9636,7 +9786,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts => "",
             MetricType::SearchIndexPendingFile => "",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing => "",
             // SPDX-SnippetEnd
@@ -9669,7 +9819,7 @@ impl MetricType {
             MetricType::AcmeTokenNotFound,
             MetricType::AcmeError,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::AiRequestTime,
             MetricType::AiInputTokens,
@@ -9844,7 +9994,7 @@ impl MetricType {
             MetricType::LimitQuota,
             MetricType::LimitBlobQuota,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::LimitTenantQuota,
             // SPDX-SnippetEnd
@@ -9926,7 +10076,7 @@ impl MetricType {
             MetricType::SearchIndexPendingContacts,
             MetricType::SearchIndexPendingFile,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::SearchIndexPendingTracing,
             // SPDX-SnippetEnd
@@ -10048,6 +10198,13 @@ impl MetricType {
             MetricType::StoreBlobRead,
             MetricType::StoreBlobWrite,
             MetricType::StoreBlobDelete,
+            // SPDX-SnippetBegin
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+            // SPDX-License-Identifier: AGPL-3.0-only
+            MetricType::StoreBlobMirrorDown,
+            MetricType::StoreBlobMirrorTimeout,
+            MetricType::StoreBlobMirrorLost,
+            // SPDX-SnippetEnd
             MetricType::TaskManagerPending,
             MetricType::TaskManagerDue,
             MetricType::TaskManagerTaskFailed,
@@ -10057,7 +10214,7 @@ impl MetricType {
             MetricType::TaskManagerBlobNotFound,
             MetricType::TaskManagerMetadataNotFound,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             MetricType::TelemetryAlertEvent,
             MetricType::TelemetryAlertMessage,
@@ -10077,9 +10234,8 @@ impl MetricType {
 
 impl Key {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     pub fn parse(value: &str) -> Option<Self> {
         hashify::map! {
             value.as_bytes(),
@@ -10181,6 +10337,7 @@ impl Key {
             b"confidence" => Key::Confidence,
             b"tier" => Key::Tier,
             b"fingerprint" => Key::Fingerprint,
+            b"subject" => Key::Subject,
         }
         .copied()
     }
@@ -10277,27 +10434,20 @@ impl Key {
             Key::ResourceUid => "resourceUid",
             Key::Script => "script",
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             Key::Model => "model",
-
             Key::InputTokens => "inputTokens",
-
             Key::OutputTokens => "outputTokens",
-
             Key::CachedTokens => "cachedTokens",
-
             Key::FinishReason => "finishReason",
-
             Key::Category => "category",
-
             Key::Probability => "probability",
-
             Key::Confidence => "confidence",
-
             Key::Tier => "tier",
             // SPDX-SnippetEnd
             Key::Fingerprint => "fingerprint",
+            Key::Subject => "subject",
         }
     }
 
@@ -10395,32 +10545,25 @@ impl Key {
             85 => Some(Key::ResourceUid),
             86 => Some(Key::Script),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             87 => Some(Key::Model),
-
             88 => Some(Key::InputTokens),
-
             89 => Some(Key::OutputTokens),
-
             90 => Some(Key::CachedTokens),
-
             91 => Some(Key::FinishReason),
-
             92 => Some(Key::Category),
-
             93 => Some(Key::Probability),
-
             94 => Some(Key::Confidence),
-
             95 => Some(Key::Tier),
             // SPDX-SnippetEnd
             96 => Some(Key::Fingerprint),
+            97 => Some(Key::Subject),
             _ => None,
         }
     }
 
-    pub const COUNT: usize = 97;
+    pub const COUNT: usize = 98;
 }
 
 impl serde::Serialize for Key {

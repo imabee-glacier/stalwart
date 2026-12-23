@@ -13,19 +13,22 @@ import { resolveObject, resolveList, getDisplayProperty } from '@/lib/schemaReso
 import { coerceLabel } from '@/lib/objectOptions';
 import { errorMessage } from '@/lib/jmapErrors';
 import { useJmapObject } from '@/data/objects';
-import { DynamicView } from './DynamicView';
+import { resolveFormExtension } from '@/extensions/forms';
+import { DynamicView, type ViewRenderers } from './DynamicView';
 
 interface DynamicViewPageProps {
     viewName: string;
     objectId: string;
+    accountId?: string;
+    renderers?: ViewRenderers;
 }
 
-export function DynamicViewPage({ viewName, objectId }: DynamicViewPageProps) {
+export function DynamicViewPage({ viewName, objectId, accountId, renderers }: DynamicViewPageProps) {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const schema = useSchemaStore((s) => s.schema);
     const resolvedObject = schema ? resolveObject(schema, viewName) : null;
-    const query = useJmapObject(resolvedObject?.objectName, objectId);
+    const query = useJmapObject(resolvedObject?.objectName, objectId, undefined, { accountId });
     const data = query.data ?? null;
     const loading = query.isPending && query.fetchStatus !== 'idle';
     const error = !schema
@@ -72,6 +75,20 @@ export function DynamicViewPage({ viewName, objectId }: DynamicViewPageProps) {
         ? `${singularName.charAt(0).toUpperCase() + singularName.slice(1)}: ${displayName}`
         : singularName.charAt(0).toUpperCase() + singularName.slice(1);
 
+    const extension = resolveFormExtension(viewName, resolved.objectName, 'detail');
+    const Before = extension?.before;
+    const After = extension?.after;
+    const panelProps = {
+        viewName,
+        objectName: resolved.objectName,
+        objectId,
+        data,
+        draft: data,
+        dirty: false,
+        readOnly: true,
+        accountId,
+    };
+
     return (
         <div className="mx-auto max-w-5xl space-y-5">
             <div className="flex items-start gap-3.5 px-1 pb-1 pt-3">
@@ -87,7 +104,15 @@ export function DynamicViewPage({ viewName, objectId }: DynamicViewPageProps) {
                 <h1 className="page-title min-w-0 flex-1 break-words pt-1.5">{title}</h1>
             </div>
 
-            <DynamicView schema={schema} objectName={resolved.objectName} viewName={viewName} data={data} />
+            {Before && <Before {...panelProps} />}
+            <DynamicView
+                schema={schema}
+                objectName={resolved.objectName}
+                viewName={viewName}
+                data={data}
+                renderers={renderers}
+            />
+            {After && <After {...panelProps} />}
         </div>
     );
 }

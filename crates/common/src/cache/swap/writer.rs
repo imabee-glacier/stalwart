@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -486,6 +486,15 @@ impl SwapWriter {
                     Total = snapshot.len(),
                     Size = bytes,
                     Elapsed = start_time.elapsed(),
+                );
+            }
+            Err(err) if err.matches(trc::EventType::Cache(trc::CacheEvent::SwapSkip)) => {
+                trc::event!(
+                    Cache(trc::CacheEvent::SwapSkip),
+                    AccountId = target.account_id,
+                    Collection = target.collection.as_str(),
+                    Size = bytes,
+                    CausedBy = err,
                 );
             }
             Err(err) => {

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -91,6 +91,16 @@ impl BlobKey {
             .and_then(|okm| okm.fill(&mut out))
             .map(|_| out.hex_encode())
             .unwrap_or_default()
+    }
+
+    #[cfg(any(feature = "rocks", feature = "sqlite"))]
+    pub(crate) fn derive_secret(&self, info: &[u8]) -> trc::Result<[u8; BLOB_KEY_LEN]> {
+        let mut out = [0u8; BLOB_KEY_LEN];
+        self.prk
+            .expand(&[info, &[self.cipher_tag()]], OkmLen(BLOB_KEY_LEN))
+            .and_then(|okm| okm.fill(&mut out))
+            .map_err(|_| BlobKey::crypto_error("derive"))?;
+        Ok(out)
     }
 
     pub(super) fn seal(&self, buf: &mut Vec<u8>, storage_key: &[u8], flags: u8) -> trc::Result<()> {

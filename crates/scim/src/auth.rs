@@ -1,11 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{context::ScimContext, error::Result};
-use common::auth::AccessToken;
+use common::{Server, auth::AccessToken};
 use http_proto::HttpRequest;
 use hyper::header;
 use registry::schema::enums::Permission;
@@ -18,6 +18,10 @@ pub trait ScimAuthorization {
         &self,
         access_token: Option<&'x AccessToken>,
     ) -> Result<&'x AccessToken>;
+}
+
+pub trait ScimEnabled {
+    fn assert_scim_enabled(&self) -> Result<()>;
 }
 
 impl ScimAuthorization for HttpRequest {
@@ -50,6 +54,12 @@ impl ScimAuthorization for HttpRequest {
         access_token.enforce_permission(Permission::ScimAccess)?;
 
         Ok(access_token)
+    }
+}
+
+impl ScimEnabled for Server {
+    fn assert_scim_enabled(&self) -> Result<()> {
+        Ok(())
     }
 }
 

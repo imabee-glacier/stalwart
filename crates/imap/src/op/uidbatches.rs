@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -127,7 +127,8 @@ impl<T: SessionStream> Session<T> {
             Elapsed = op_start.elapsed()
         );
 
-        let response = uidbatches::Response { ranges }.serialize(&arguments.tag);
+        let mut response = uidbatches::Response { ranges }.serialize(&arguments.tag);
+        mailbox.announce_appended(&mut response);
         self.write_bytes(
             StatusResponse::completed(Command::UidBatches)
                 .with_tag(arguments.tag)

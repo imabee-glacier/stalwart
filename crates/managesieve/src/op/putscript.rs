@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -7,7 +7,7 @@
 use crate::core::{Command, ResponseCode, Session, StatusResponse};
 use common::{network::SessionStream, storage::index::ObjectIndexBuilder};
 use compact_str::ToCompactString;
-use email::sieve::SieveScript;
+use email::sieve::{SieveScript, rules::is_managed_script};
 use imap_proto::receiver::Request;
 use registry::schema::enums::{Permission, StorageQuota};
 use sieve::compiler::ErrorType;
@@ -51,9 +51,8 @@ impl<T: SessionStream> Session<T> {
         let account_id = access_token.account_id();
         let account = self.server.account(account_id).await?;
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         self.server
             .has_available_tenant_quota(&account, script_bytes.len() as u64)
             .await
@@ -231,10 +230,10 @@ impl<T: SessionStream> Session<T> {
             Err(trc::ManageSieveEvent::Error
                 .into_err()
                 .details("Script name is too long."))
-        } else if name.eq_ignore_ascii_case("vacation") {
+        } else if is_managed_script(name) {
             Err(trc::ManageSieveEvent::Error
                 .into_err()
-                .details("The 'vacation' name is reserved, please use a different name."))
+                .details("The 'managed' name is reserved, please use a different name."))
         } else {
             Ok(self
                 .server

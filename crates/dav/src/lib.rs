@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -13,6 +13,7 @@ pub mod principal;
 pub mod request;
 
 use dav_proto::schema::{
+    Namespaces,
     request::DavPropertyValue,
     response::{Condition, List, Prop, PropStat, ResponseDescription, Status},
 };
@@ -262,6 +263,14 @@ impl PropStatBuilder {
                 .or_default()
                 .extend(failed);
         }
+    }
+
+    pub fn namespaces(&self) -> Namespaces {
+        let mut namespaces = Namespaces::default();
+        for prop in self.propstats.values().flatten() {
+            namespaces.set(prop.property.namespace());
+        }
+        namespaces
     }
 
     pub fn build(self) -> Vec<PropStat> {

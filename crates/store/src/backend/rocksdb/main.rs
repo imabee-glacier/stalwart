@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -178,6 +178,7 @@ impl RocksDbStore {
             blocking: BlockingPermits::new(pool_workers),
             blob_gc: Default::default(),
             counter_slots: super::slots::CounterSlots::new(pool_workers),
+            backup_lock: Default::default(),
             #[cfg(stalwart_tests)]
             probe: Default::default(),
         })))

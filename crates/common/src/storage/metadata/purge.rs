@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -185,9 +185,8 @@ impl Server {
             batch.with_account_id(viewer_id);
             decrement_containers(&mut batch, MetadataClass::Owner { owner: owner_id }, count);
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             if let Some(account) = &account {
                 add_quota(&mut batch, account.id_tenant, -total);
             }

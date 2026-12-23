@@ -1,11 +1,12 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use super::{ArchivedFileNode, FileNode};
-use crate::DestroyArchive;
+use crate::archive::{ArchiveExpiry, GroupwareArchive};
+use crate::{DestroyArchive, Disposal};
 use common::{
     Server,
     auth::ChangedBy,
@@ -149,6 +150,7 @@ impl DestroyArchive<Archive<&ArchivedFileNode>> {
             batch,
             path,
             &ContainerCleanup::empty(Collection::FileNode),
+            Disposal::Archive,
         )
         .await
     }
@@ -163,6 +165,7 @@ impl DestroyArchive<Archive<&ArchivedFileNode>> {
         batch: &mut BatchBuilder,
         path: String,
         cleanup: &ContainerCleanup,
+        disposal: Disposal,
     ) -> trc::Result<()> {
         server
             .release_or_read(
@@ -174,6 +177,14 @@ impl DestroyArchive<Archive<&ArchivedFileNode>> {
                 self.0.inner.metadata_kinds(),
             )
             .await?;
+
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        if let Some(retention) = disposal.retention(server, Collection::FileNode) {
+            server.archive_file(batch, account_id, now() + retention.as_secs(), self.0.inner);
+        }
+        // SPDX-SnippetEnd
 
         // Prepare write batch
         batch
@@ -238,6 +249,13 @@ impl DestroyArchive<Vec<u32>> {
         let mut document_ids = self.0;
         document_ids.sort_unstable();
         document_ids.dedup();
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        let mut archive = Disposal::Archive
+            .retention(server, Collection::FileNode)
+            .map(|retention| ArchiveExpiry::new(now() + retention.as_secs()));
+        // SPDX-SnippetEnd
         for chunk in document_ids.chunks(MAX_BATCH_DOCUMENTS) {
             let mut archives = server
                 .archive_chunk(account_id, Collection::FileNode, chunk, None)
@@ -260,6 +278,17 @@ impl DestroyArchive<Vec<u32>> {
                         node.inner.metadata_kinds(),
                     )
                     .await?;
+
+                // SPDX-SnippetBegin
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+                // SPDX-License-Identifier: AGPL-3.0-only
+                if let Some(archive) = &mut archive
+                    && let Some(file) = node.inner.file()
+                {
+                    let until = archive.until(&file.blob_hash);
+                    server.archive_file(batch, account_id, until, node.inner);
+                }
+                // SPDX-SnippetEnd
 
                 // Delete record
                 batch

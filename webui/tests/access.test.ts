@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createPermissionCheckers } from '../src/lib/permissions';
-import { isLinkAccessible } from '../src/lib/layout';
+import { isLinkVisible } from '../src/lib/layout';
 import { resolveItemActions } from '../src/components/lists/listActions';
 import { useAccountStore } from '../src/stores/accountStore';
 import type { Schema } from '../src/types/schema';
@@ -18,7 +18,7 @@ describe('permission-based access without editions', () => {
     it('permits live tracing when authorized and denies it otherwise', () => {
         for (const permissions of [[], ['liveTracing']]) {
             const checks = createPermissionCheckers(permissions);
-            expect(isLinkAccessible(schema, 'CustomComponent/LiveTracing', checks.canGet, checks.hasPermission)).toBe(
+            expect(isLinkVisible(schema, 'CustomComponent/LiveTracing', checks.canGet, checks.hasPermission)).toBe(
                 permissions.length > 0,
             );
         }
@@ -27,23 +27,24 @@ describe('permission-based access without editions', () => {
         const action = [{ type: 'view' as const, objectName: 'x:Branding', label: 'Branding' }];
         for (const permissions of [[], ['sysBrandingGet']]) {
             const checks = createPermissionCheckers(permissions);
-            expect(isLinkAccessible(schema, 'x:Branding', checks.canGet, checks.hasPermission)).toBe(
+            expect(isLinkVisible(schema, 'x:Branding', checks.canGet, checks.hasPermission)).toBe(
                 permissions.length > 0,
             );
             expect(resolveItemActions(schema, action, 'sysAccount', checks)).toHaveLength(permissions.length);
         }
     });
-    it('exposes passkeys through the account credential permission', () => {
-        for (const permissions of [[], ['sysAccountPasswordGet'], ['sysAccountPasswordUpdate']]) {
+    it('exposes passkeys through the passkey permission', () => {
+        for (const permissions of [[], ['sysPasskeyGet'], ['sysPasskeyUpdate']]) {
             const checks = createPermissionCheckers(permissions);
-            expect(isLinkAccessible(schema, 'CustomComponent/Passkeys', checks.canGet, checks.hasPermission)).toBe(
-                permissions.includes('sysAccountPasswordGet'),
+            expect(isLinkVisible(schema, 'x:Passkey', checks.canGet, checks.hasPermission)).toBe(
+                permissions.includes('sysPasskeyGet'),
             );
         }
     });
-    it('has no activation form or edition feature metadata in the shipped schema', () => {
+    it('has full branding without activation or edition feature metadata in the shipped schema', () => {
         expect(schema.fields['x:Branding'].properties).toHaveProperty('logo');
-        expect(Object.keys(schema.fields['x:Branding'].properties)).toEqual(['logo']);
+        expect(schema.fields['x:Branding'].properties).toHaveProperty('displayName');
+        expect(schema.objects).not.toHaveProperty('x:Enterprise');
         expect(JSON.stringify(schema)).not.toMatch(/licenseKey|license\.stalw\.art|"enterprise":/);
     });
 });

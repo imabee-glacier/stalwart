@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -26,6 +26,10 @@ pub struct SQLReadReplica {
 }
 
 impl SQLReadReplica {
+    pub fn is_responsive(&self) -> bool {
+        self.primary.is_responsive()
+    }
+
     pub fn open(primary: Store, replicas: Vec<Store>) -> Result<Store, String> {
         Ok(Store::SQLReadReplica(Arc::new(Self {
             primary,

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -162,26 +162,14 @@ pub(crate) async fn metric_get(
 
     for id in ids {
         let item_id = id.id();
-        let metric = match get
+        if let Some(metric) = get
             .server
             .metrics_store()
             .get_value::<Metric>(ValueKey::from(ValueClass::Telemetry(
                 TelemetryClass::Metric(item_id),
             )))
-            .await
+            .await?
         {
-            Ok(metric) => metric,
-            // Rows recorded for metrics that no longer exist are reported as not found.
-            Err(err)
-                if err.matches(trc::EventType::Registry(
-                    trc::RegistryEvent::DeserializationError,
-                )) =>
-            {
-                None
-            }
-            Err(err) => return Err(err),
-        };
-        if let Some(metric) = metric {
             let mut metric = metric.into_value();
             metric.as_object_mut().unwrap().insert_unchecked(
                 Property::Timestamp,
@@ -481,11 +469,7 @@ pub(crate) async fn metric_query(
             let id = key.deserialize_be_u64(0)?;
 
             if filter_values {
-                // Rows recorded for metrics that no longer exist are skipped.
-                let Ok(metric) = Metric::deserialize(value) else {
-                    return Ok(true);
-                };
-                let (mt, nid) = match metric {
+                let (mt, nid) = match Metric::deserialize(value)? {
                     Metric::Counter(metric) | Metric::Gauge(metric) => {
                         (metric.metric, metric.node_id)
                     }

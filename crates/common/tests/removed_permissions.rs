@@ -10,13 +10,15 @@ use registry::{
 };
 use utils::map::vec_map::VecMap;
 
-const RETIRED: [Permission; 6] = [
+const RETIRED: [Permission; 8] = [
     Permission::RetiredPop3Authenticate,
     Permission::RetiredPop3List,
     Permission::RetiredPop3Uidl,
     Permission::RetiredPop3Stat,
     Permission::RetiredPop3Retr,
     Permission::RetiredPop3Dele,
+    Permission::RetiredEnterpriseGet,
+    Permission::RetiredEnterpriseUpdate,
 ];
 
 #[test]

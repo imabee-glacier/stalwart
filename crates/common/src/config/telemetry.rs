@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -16,9 +16,8 @@ use registry::schema::{
     structs::{self, EventTracingLevel, HttpAuth, MetricsPrometheus, Tracer, WebHook},
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use registry::schema::structs::Search;
 // SPDX-SnippetEnd
 use serde::Serialize;
@@ -63,7 +62,7 @@ pub enum TelemetrySubscriberType {
     #[cfg(unix)]
     JournalTracer(crate::telemetry::tracers::journald::Subscriber),
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     StoreTracer(StoreTracer),
     // SPDX-SnippetEnd
@@ -105,10 +104,9 @@ pub struct WebhookTracer {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
 #[derive(Debug)]
-
 pub struct StoreTracer {
     pub store: store::Store,
     pub data: Option<store::Store>,
@@ -142,7 +140,13 @@ pub struct Tracers {
 pub struct Metrics {
     pub prometheus: Option<PrometheusMetrics>,
     pub otel: Option<Arc<OtelMetrics>>,
-    pub log_path: Option<String>,
+    pub log_files: Option<Arc<LogFiles>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LogFiles {
+    pub path: String,
+    pub prefix: String,
 }
 
 #[derive(Debug, Clone)]
@@ -520,7 +524,7 @@ impl Tracers {
                         EventType::Telemetry(TelemetryEvent::JournalError).into()
                     }
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     TelemetrySubscriberType::StoreTracer(_) => None,
                     // SPDX-SnippetEnd
@@ -548,11 +552,10 @@ impl Tracers {
             }
 
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
 
             // Parse tracing history
-
             if storage.tracing.is_active() {
                 let index = bp.setting_infallible::<Search>().await.index_telemetry;
                 let mut tracer = TelemetrySubscriber {
@@ -800,7 +803,7 @@ impl Metrics {
                     None => None,
                 }
             },
-            log_path: bp
+            log_files: bp
                 .list_infallible::<Tracer>()
                 .await
                 .into_iter()
@@ -808,7 +811,10 @@ impl Metrics {
                     if let Tracer::Log(log_tracer) = tracer.object
                         && log_tracer.enable
                     {
-                        Some(log_tracer.path)
+                        Some(Arc::new(LogFiles {
+                            path: log_tracer.path,
+                            prefix: log_tracer.prefix,
+                        }))
                     } else {
                         None
                     }

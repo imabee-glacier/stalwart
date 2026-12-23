@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -468,9 +468,8 @@ impl<T: SessionStream> SessionData<T> {
                 .await
                 .imap_ctx(&arguments.tag, trc::location!())?;
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             let mut tenant_budget = self
                 .server
                 .tenant_quota_budget(&dest_account)
@@ -541,7 +540,7 @@ impl<T: SessionStream> SessionData<T> {
                         source,
                         &dest_account,
                         // SPDX-SnippetBegin
-                        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                         // SPDX-License-Identifier: AGPL-3.0-only
                         &mut tenant_budget,
                         // SPDX-SnippetEnd
@@ -740,7 +739,6 @@ impl<T: SessionStream> SessionData<T> {
                     .broadcast_push_notification(PushNotification::StateChange(
                         StateChange::new(dest_account_id)
                             .with_change_id(change_id)
-                            .with_change(DataType::EmailDelivery)
                             .with_change(DataType::Email)
                             .with_change(DataType::Thread)
                             .with_change(DataType::Mailbox),
@@ -851,7 +849,6 @@ impl<T: SessionStream> SessionData<T> {
                 }),
                 None => response,
             }
-            .into_bytes()
         } else {
             response
                 .with_tag(arguments.tag)
@@ -860,10 +857,11 @@ impl<T: SessionStream> SessionData<T> {
                     src_uids,
                     dest_uids,
                 })
-                .into_bytes()
         };
 
-        self.write_bytes(response).await
+        let mut buf = Vec::new();
+        src_mailbox.announce_appended(&mut buf);
+        self.write_bytes(response.serialize(buf)).await
     }
 
     pub async fn get_message_data(

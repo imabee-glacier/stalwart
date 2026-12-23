@@ -298,3 +298,36 @@ Fixed as a result:
   checks for systemd or a Debian-style init.d system before changing anything,
   and fails on other init systems such as Alpine's OpenRC with a pointer to the
   Docker image.
+
+## Upstream v1.3.2 & WebUI v2.3.1 sync and dependency upgrade (2026-12-23)
+
+Synced the fork to upstream Stalwart `v1.3.2` and WebUI `v2.3.1` while
+preserving every fork guarantee:
+
+- Zero Enterprise licensing, activation, or edition checks across all server
+  crates and the bundled WebUI (unlocking Exchange, Calendar Scheduling/Booking,
+  full Branding, native `aws-lc-rs` Passkeys, native Rust FoundationDB, and Keep).
+- POP3 remains permanently removed with reserved storage, event, metric, and
+  permission IDs; `AccessTokenInner::new_admin()` uses `Permissions::all_active()`.
+- Preserved `Http.trustedProxies` (`Property::TrustedProxies = 1480`),
+  `OAuthClient.firstParty`, strict unverified OAuth scope blocking, credential
+  creation step-up (`AppPassword`/`ApiKey` require current password + TOTP),
+  and transparent decoding of legacy fork `v1.0.4` `webauthn-rs` passkeys
+  (ES256, Ed25519, RS256) into native `PasskeyCredential` records.
+- Upgraded `rsa` to `0.10.0` (clearing `RUSTSEC-2023-0071`), updated vendored
+  `zenoh-transport` `lz4_flex` to `0.14.2`, emptied `.cargo/audit.toml`
+  (`ignore = []`), and upgraded all WebUI npm dependencies to zero advisories.
+- Bumped CI Node.js to `26` LTS, `cargo-audit` to `0.23.0`, `zig` to `0.17.1`,
+  `cargo-chef` to `0.1.79`, `sccache` to `0.22.0`, `cargo-zigbuild` to `v0.25.1`,
+  runtime Docker OS upgrades (`apt-get upgrade`/`apk upgrade`), and pinned every
+  GitHub Action to its latest release commit SHA.
+
+Passed locally on the final tree: crypto & distribution policy checks,
+`cargo audit` (0 vulnerabilities, 0 ignored advisories, 0 yanked crates),
+`npm audit` (0 vulnerabilities), `cargo fmt --all --check`, all-features /
+`sqlite,postgres,mysql` / release feature-set compile checks, all fork and
+workspace Rust test suites, Zenoh coordinator and vendored transport batch tests,
+15 Python policy and migration tests, WebUI `npm ci` / typecheck / ESLint /
+Prettier / Vitest / production build / deterministic bundle check, binary string
+scan, `git diff --check`, and live SQLite server + Chromium smoke tests
+(`--bootstrap`, `--browser`, and `--passkeys`).

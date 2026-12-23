@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -46,7 +46,6 @@ impl ResourceIdentifiers {
             };
             serves_files |= matches!(service, ServiceProtocol::Jmap | ServiceProtocol::Webdav);
             match service {
-                ServiceProtocol::RetiredPop3 => continue,
                 ServiceProtocol::Jmap
                 | ServiceProtocol::Caldav
                 | ServiceProtocol::Carddav
@@ -54,6 +53,7 @@ impl ResourceIdentifiers {
                 ServiceProtocol::Imap | ServiceProtocol::Smtp | ServiceProtocol::Managesieve => {
                     push_unique(&mut bare_hosts, host)
                 }
+                ServiceProtocol::RetiredPop3 => continue,
             }
         }
 

@@ -1,13 +1,12 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use crate::index_queue::REINDEX_CHUNK_SIZE;
 // SPDX-SnippetEnd
 use crate::index_queue::REINDEX_QUEUE_RATE;
@@ -22,9 +21,8 @@ use store::{
     },
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use store::write::TelemetryClass;
 // SPDX-SnippetEnd
 use std::{mem, time::Duration};
@@ -41,9 +39,8 @@ struct PacedQueue {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 pub(crate) async fn reindex_telemetry(server: &Server) -> trc::Result<()> {
     clear_tracing_queue(server).await?;
 
@@ -225,9 +222,8 @@ async fn clear_queued_updates(
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 async fn clear_tracing_queue(server: &Server) -> trc::Result<()> {
     server
         .store()

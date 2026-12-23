@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -177,6 +177,7 @@ impl FileNodeCopy for Server {
                 .caused_by(trc::location!())?;
             node.acls.clear();
             node.unsubscribed.clear();
+            node.set_role(None);
             node.parent_id = 0;
 
             match create_node(

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -260,7 +260,7 @@ impl ExpressionParser {
 impl BinaryOperator {
     fn precedence(&self) -> i32 {
         match self {
-            BinaryOperator::Multiply | BinaryOperator::Divide => 7,
+            BinaryOperator::Multiply | BinaryOperator::Divide | BinaryOperator::Modulo => 7,
             BinaryOperator::Add | BinaryOperator::Subtract => 6,
             BinaryOperator::Gt | BinaryOperator::Ge | BinaryOperator::Lt | BinaryOperator::Le => 5,
             BinaryOperator::Eq | BinaryOperator::Ne => 4,

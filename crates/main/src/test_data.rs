@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -174,7 +174,7 @@ fn sample_queued_messages(blob_hashes: Vec<BlobHash>) -> Vec<Message> {
             received_from_ip: std::net::IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)),
             received_via_port: 25,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_ids: Default::default(),
             // SPDX-SnippetEnd
@@ -218,7 +218,7 @@ fn sample_queued_messages(blob_hashes: Vec<BlobHash>) -> Vec<Message> {
             received_from_ip: std::net::IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
             received_via_port: 587,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_ids: Default::default(),
             // SPDX-SnippetEnd
@@ -255,7 +255,7 @@ fn sample_queued_messages(blob_hashes: Vec<BlobHash>) -> Vec<Message> {
             received_from_ip: std::net::IpAddr::V4(Ipv4Addr::new(172, 16, 0, 5)),
             received_via_port: 465,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_ids: Default::default(),
             // SPDX-SnippetEnd
@@ -687,7 +687,7 @@ fn sample_tls_external_reports() -> Vec<TlsExternalReport> {
             expires_at: future,
             from: "tls-reports@bigprovider.com".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -757,7 +757,7 @@ fn sample_tls_external_reports() -> Vec<TlsExternalReport> {
             expires_at: future,
             from: "noreply@securemail.org".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -851,7 +851,7 @@ fn sample_tls_external_reports() -> Vec<TlsExternalReport> {
             expires_at: future,
             from: "reports@mailhoster.net".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -951,7 +951,7 @@ fn sample_dmarc_external_reports() -> Vec<DmarcExternalReport> {
             expires_at: future,
             from: "noreply-dmarc@google.com".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -1064,7 +1064,7 @@ fn sample_dmarc_external_reports() -> Vec<DmarcExternalReport> {
             expires_at: future,
             from: "dmarc@yahoo.com".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -1189,7 +1189,7 @@ fn sample_dmarc_external_reports() -> Vec<DmarcExternalReport> {
             expires_at: future,
             from: "dmarc-noreply@microsoft.com".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -1311,7 +1311,7 @@ fn sample_arf_external_reports() -> Vec<ArfExternalReport> {
             expires_at: future,
             from: "fbl@isp-provider.com".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -1359,7 +1359,7 @@ fn sample_arf_external_reports() -> Vec<ArfExternalReport> {
             expires_at: future,
             from: "authfail@receiver.org".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd
@@ -1408,7 +1408,7 @@ fn sample_arf_external_reports() -> Vec<ArfExternalReport> {
             expires_at: future,
             from: "reports@antiphish.net".to_string(),
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             member_tenant_id: None,
             // SPDX-SnippetEnd

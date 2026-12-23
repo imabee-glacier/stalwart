@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -19,6 +19,7 @@ use crate::{
 };
 
 const MATRIX_LEN: usize = 6;
+const MAX_ACTUAL_TEXT_BYTES: usize = 64 * 1024;
 
 impl Interpreter {
     pub(super) fn form<'d>(
@@ -133,7 +134,11 @@ impl Interpreter {
         let mut actual = false;
         if let Some(Object::Str(value)) = value {
             self.actual_text.clear();
-            decode_text_string(&doc.string(value), &mut self.actual_text);
+            let value = doc.string(value);
+            decode_text_string(
+                value.get(..MAX_ACTUAL_TEXT_BYTES).unwrap_or(&value),
+                &mut self.actual_text,
+            );
             actual = self.layout.begin_actual_text(&self.actual_text);
         }
         self.begin_marked(frame, actual);

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -51,6 +51,21 @@ impl Tz {
     pub fn iana(name: &str) -> Option<Self> {
         let tz = Self::Iana(tzdb::name_to_id(name)?);
         tz.time_zone().is_some().then_some(tz)
+    }
+
+    pub fn from_iana_id(id: u16) -> Option<Self> {
+        tzdb::id_to_name(id).map(|_| Self::Iana(id))
+    }
+
+    pub fn iana_name(&self) -> Option<&'static str> {
+        match self {
+            Self::Iana(id) => tzdb::id_to_name(*id),
+            Self::Fixed(_) | Self::Floating => None,
+        }
+    }
+
+    pub fn offset_at_unix(&self, seconds: i64) -> i32 {
+        Timestamp::from_second(seconds).map_or(0, |timestamp| self.offset_at(timestamp).seconds())
     }
 
     /// Resolves a named zone, caching it for the lifetime of the process.

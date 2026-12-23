@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -12,7 +12,7 @@ use crate::{
     },
     jscontact::{
         JSContact, JSContactId, JSContactKind, JSContactProperty, JSContactValue,
-        import::{EntryState, ExtractedParams, ImportOptions, State, props::NamedKey},
+        import::{EntryState, ExtractedParams, ImportOptions, State},
     },
     vcard::{
         Jscomp, VCard, VCardParameter, VCardParameterName, VCardParameterValue, VCardProperty,
@@ -20,8 +20,20 @@ use crate::{
     },
 };
 use jmap_tools::{JsonPointer, Key, Map, Property, Value};
-use smallvec::smallvec;
+use smallvec::SmallVec;
 use std::mem;
+
+fn has_repeated_parts(jscomps: &[Jscomp]) -> bool {
+    let mut parts = jscomps
+        .iter()
+        .filter_map(|jscomp| match jscomp {
+            Jscomp::Entry { position, value } => Some((*position, *value)),
+            Jscomp::Separator(_) => None,
+        })
+        .collect::<SmallVec<[_; 16]>>();
+    parts.sort_unstable();
+    parts.windows(2).any(|pair| pair[0] == pair[1])
+}
 
 impl VCard {
     pub fn into_jscontact<I, B>(self) -> JSContact<'static, I, B>
@@ -165,7 +177,7 @@ impl VCard {
                         // Extract language and value type
                         let mut params = ExtractedParams::default();
                         params.extract(
-                            &mut entry.entry.params,
+                            &mut entry.entry,
                             &[VCardParameterName::Language, VCardParameterName::PropId],
                             state.default_language.as_deref(),
                         );
@@ -207,8 +219,9 @@ impl VCard {
                                 .push(VCardParameter::language(params.language.take().unwrap()));
                         }
 
-                        let entries =
-                            state.get_mut_object_or_insert(JSContactProperty::Anniversaries);
+                        let entries = state
+                            .entries
+                            .get_mut_object_or_insert(JSContactProperty::Anniversaries);
 
                         if let Some(lang) = params.language() {
                             let path = format!(
@@ -273,7 +286,11 @@ impl VCard {
                             }
 
                             if let Some(place) = place {
-                                let key = entries.named_key(prop_id);
+                                let key = state.named_keys.next_key(
+                                    &JSContactProperty::Anniversaries,
+                                    entries,
+                                    prop_id,
+                                );
                                 entries.insert_unchecked(
                                     Key::Owned(key.clone()),
                                     Value::Object(Map::from(vec![
@@ -317,7 +334,7 @@ impl VCard {
                     {
                         let mut params = ExtractedParams::default();
                         params.extract(
-                            &mut entry.entry.params,
+                            &mut entry.entry,
                             &[VCardParameterName::Language],
                             state.default_language.as_deref(),
                         );
@@ -366,7 +383,7 @@ impl VCard {
                     {
                         let mut params = ExtractedParams::default();
                         params.extract(
-                            &mut entry.entry.params,
+                            &mut entry.entry,
                             &[
                                 VCardParameterName::Language,
                                 VCardParameterName::Phonetic,
@@ -400,28 +417,18 @@ impl VCard {
                         let mut is_ordered = false;
                         let mut components = Vec::new();
 
-                        if !params.jscomps.is_empty() {
+                        let jscomps = mem::take(&mut params.jscomps);
+                        if !jscomps.is_empty() && !has_repeated_parts(&jscomps) {
                             let mut is_valid = true;
                             let mut has_entry = false;
 
-                            for (pos, jscomp) in
-                                std::mem::take(&mut params.jscomps).into_iter().enumerate()
-                            {
+                            for (pos, jscomp) in jscomps.into_iter().enumerate() {
                                 match jscomp {
                                     Jscomp::Entry { position, value } => {
                                         if let Some(kind) =
                                             JSContactKind::from_vcard_n_pos(position as usize)
                                         {
-                                            let value =
-                                                match entry.entry.values.get(position as usize) {
-                                                    Some(VCardValue::Text(text)) if value == 0 => {
-                                                        Some(text.as_str())
-                                                    }
-                                                    Some(VCardValue::Component(values)) => values
-                                                        .get(value as usize)
-                                                        .map(|v| v.as_str()),
-                                                    _ => None,
-                                                };
+                                            let value = entry.component(position, value);
 
                                             if let Some(value) = value {
                                                 components.push(Value::Object(Map::from(vec![
@@ -649,7 +656,7 @@ impl VCard {
                         && let Some(gram_gender) = entry.to_gram_gender()
                     {
                         ExtractedParams::default().extract(
-                            &mut entry.entry.params,
+                            &mut entry.entry,
                             &[],
                             state.default_language.as_deref(),
                         );
@@ -680,24 +687,14 @@ impl VCard {
                     );
                 }
                 VCardProperty::Nickname => {
-                    for value in std::mem::take(&mut entry.entry.values) {
-                        let mut value_entry = entry.clone();
-                        value_entry.entry.values = smallvec![value];
-
-                        state.map_named_entry(
-                            &mut value_entry,
-                            &[
-                                VCardParameterName::Type,
-                                VCardParameterName::Pref,
-                                VCardParameterName::PropId,
-                                VCardParameterName::Altid,
-                                VCardParameterName::Language,
-                            ],
-                            JSContactProperty::Nicknames,
-                            JSContactProperty::Name,
-                            [None, None],
-                        );
-                        state.add_conversion_props(value_entry);
+                    let mut values = mem::take(&mut entry.entry.values);
+                    let last = values.pop();
+                    for value in values {
+                        let value_entry = state.copy_parameters(&entry);
+                        state.map_nickname(value_entry, value);
+                    }
+                    if let Some(value) = last {
+                        state.map_nickname(entry, value);
                     }
                     continue;
                 }
@@ -735,7 +732,7 @@ impl VCard {
                 VCardProperty::Adr => {
                     let mut params = ExtractedParams::default();
                     params.extract(
-                        &mut entry.entry.params,
+                        &mut entry.entry,
                         &[
                             VCardParameterName::Language,
                             VCardParameterName::Phonetic,
@@ -807,28 +804,18 @@ impl VCard {
                     let mut is_ordered = false;
                     let mut components = Vec::new();
 
-                    if !params.jscomps.is_empty() {
+                    let jscomps = mem::take(&mut params.jscomps);
+                    if !jscomps.is_empty() && !has_repeated_parts(&jscomps) {
                         let mut is_valid = true;
                         let mut has_entry = false;
 
-                        for (pos, jscomp) in
-                            std::mem::take(&mut params.jscomps).into_iter().enumerate()
-                        {
+                        for (pos, jscomp) in jscomps.into_iter().enumerate() {
                             match jscomp {
                                 Jscomp::Entry { position, value } => {
                                     if let Some(kind) =
                                         JSContactKind::from_vcard_adr_pos(position as usize)
                                     {
-                                        let value = match entry.entry.values.get(position as usize)
-                                        {
-                                            Some(VCardValue::Text(text)) if value == 0 => {
-                                                Some(text.as_str())
-                                            }
-                                            Some(VCardValue::Component(values)) => {
-                                                values.get(value as usize).map(|v| v.as_str())
-                                            }
-                                            _ => None,
-                                        };
+                                        let value = entry.component(position, value);
 
                                         if let Some(value) = value {
                                             components.push(Value::Object(Map::from(vec![
@@ -992,7 +979,11 @@ impl VCard {
                             );
                         }
 
-                        let prop_id = entries.named_key(prop_id);
+                        let prop_id = state.named_keys.next_key(
+                            &JSContactProperty::Addresses,
+                            entries,
+                            prop_id,
+                        );
 
                         entry.set_converted_to(|| {
                             String::from_pointer([
@@ -1074,18 +1065,33 @@ impl VCard {
                     }
                 }
                 VCardProperty::Socialprofile => {
+                    let is_text = entry.take_text_value_type() || entry.move_username_to_value();
                     state.map_named_entry(
                         &mut entry,
-                        &[
-                            VCardParameterName::Type,
-                            VCardParameterName::Pref,
-                            VCardParameterName::PropId,
-                            VCardParameterName::Label,
-                            VCardParameterName::ServiceType,
-                            VCardParameterName::Username,
-                        ],
+                        if is_text {
+                            &[
+                                VCardParameterName::Type,
+                                VCardParameterName::Pref,
+                                VCardParameterName::PropId,
+                                VCardParameterName::Label,
+                                VCardParameterName::ServiceType,
+                            ]
+                        } else {
+                            &[
+                                VCardParameterName::Type,
+                                VCardParameterName::Pref,
+                                VCardParameterName::PropId,
+                                VCardParameterName::Label,
+                                VCardParameterName::ServiceType,
+                                VCardParameterName::Username,
+                            ]
+                        },
                         JSContactProperty::OnlineServices,
-                        JSContactProperty::Uri,
+                        if is_text {
+                            JSContactProperty::User
+                        } else {
+                            JSContactProperty::Uri
+                        },
                         [None, None],
                     );
                 }
@@ -1329,7 +1335,7 @@ impl VCard {
                     if let Some(text) = entry.to_string() {
                         let mut params = ExtractedParams::default();
                         params.extract(
-                            &mut entry.entry.params,
+                            &mut entry.entry,
                             &[VCardParameterName::Type],
                             state.default_language.as_deref(),
                         );
@@ -1382,8 +1388,9 @@ impl VCard {
 
                         entry.set_map_name();
 
-                        let addresses =
-                            state.get_mut_object_or_insert(JSContactProperty::Addresses);
+                        let addresses = state
+                            .entries
+                            .get_mut_object_or_insert(JSContactProperty::Addresses);
                         if let Some(addr) = prop_id
                             .as_deref()
                             .and_then(|prop_id| {
@@ -1406,7 +1413,11 @@ impl VCard {
                             });
                             addr.insert(key, value);
                         } else {
-                            let prop_id = addresses.named_key(None);
+                            let prop_id = state.named_keys.next_key(
+                                &JSContactProperty::Addresses,
+                                addresses,
+                                None,
+                            );
                             entry.set_converted_to(|| {
                                 String::from_pointer([
                                     JSContactProperty::Addresses::<I>.to_cow().as_ref(),

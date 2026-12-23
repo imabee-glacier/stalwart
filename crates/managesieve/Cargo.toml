@@ -1,11 +1,10 @@
 [package]
 name = "managesieve"
-version = "1.0.4"
+version = "1.3.2"
 edition = "2024"
 
 [dependencies]
 imap_proto = { path = "../imap-proto" }
-imap = { path = "../imap" }
 types = { path = "../types" }
 jmap_proto = { path = "../jmap-proto" }
 directory = { path = "../directory" }

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -7,15 +7,20 @@
 #![warn(clippy::large_futures)]
 
 use calcard::common::timezone::Tz;
-use common::GroupwareResources;
 pub use common::storage::dav::RFC_3986;
+use common::{GroupwareResources, Server};
 use percent_encoding::percent_decode_str;
-use std::borrow::Cow;
+use std::{borrow::Cow, time::Duration};
 use types::{
     collection::{Collection, SyncCollection},
     metadata::MetadataKinds,
 };
 
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+pub(crate) mod archive;
+// SPDX-SnippetEnd
 pub mod cache;
 pub mod calendar;
 pub mod contact;
@@ -34,6 +39,25 @@ pub enum DavResourceName {
     Scheduling,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Disposal {
+    Archive,
+    Discard,
+}
+
+impl Disposal {
+    pub fn retention(self, server: &Server, collection: Collection) -> Option<Duration> {
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        if self == Disposal::Archive {
+            return server.deleted_items_retention(collection);
+        }
+        // SPDX-SnippetEnd
+        None
+    }
+}
+
 pub struct SizeWriter(usize);
 
 impl std::fmt::Write for SizeWriter {
@@ -47,6 +71,28 @@ impl SizeWriter {
     pub fn ical(ical: &calcard::icalendar::ICalendar) -> usize {
         let mut writer = SizeWriter(0);
         let _ = ical.write_to(&mut writer);
+        writer.0
+    }
+
+    pub fn ical_component(component: &calcard::icalendar::ICalendarComponent) -> usize {
+        "BEGIN:\r\nEND:\r\n".len()
+            + 2 * component.component_type.as_str().len()
+            + SizeWriter::ical_entries(&component.entries)
+    }
+
+    pub fn ical_parameter(parameter: &calcard::icalendar::ICalendarParameter) -> usize {
+        let value_size = match &parameter.value {
+            calcard::icalendar::ICalendarParameterValue::Uri(uri) => uri.size(),
+            value => value.as_text().map_or(0, str::len),
+        };
+        ";=".len() + parameter.name.as_str().len() + value_size
+    }
+
+    pub fn ical_entries(entries: &[calcard::icalendar::ICalendarEntry]) -> usize {
+        let mut writer = SizeWriter(0);
+        for entry in entries {
+            let _ = entry.write_to(&mut writer);
+        }
         writer.0
     }
 

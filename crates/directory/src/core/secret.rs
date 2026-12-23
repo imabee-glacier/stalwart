@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -18,6 +18,7 @@ use sha1::Digest;
 use sha1::Sha1;
 use sha2::Sha256;
 use sha2::Sha512;
+use subtle::ConstantTimeEq;
 use totp_rs::Totp;
 
 use super::verifier::PasswordVerifier;
@@ -175,21 +176,22 @@ fn digest_matches(digest: &[u8], encoded: &str) -> bool {
         .is_some_and(|expected| secret_eq(expected, encoded.as_bytes()))
 }
 
-/// Compares secret material in constant time, so that response timing does not
-/// reveal how many leading bytes of a guess were correct.
-fn secret_eq(a: &[u8], b: &[u8]) -> bool {
-    use subtle::ConstantTimeEq;
+pub fn secret_eq(a: &[u8], b: &[u8]) -> bool {
     a.ct_eq(b).into()
 }
 
 const MAX_ENCODED_DIGEST_LEN: usize = STANDARD.encoded_len(64);
+
+const MAX_SECRET_LEN: usize = 1024;
 
 pub async fn verify_secret_hash(
     verifier: &PasswordVerifier,
     hashed_secret: &str,
     secret: &[u8],
 ) -> trc::Result<bool> {
-    if hashed_secret.starts_with('$') {
+    if secret.len() > MAX_SECRET_LEN {
+        Ok(false)
+    } else if hashed_secret.starts_with('$') {
         verify_hash_prefix(verifier, hashed_secret, secret).await
     } else if hashed_secret.starts_with('_') {
         CryptScheme::BsdiCrypt
@@ -222,7 +224,7 @@ pub async fn verify_secret_hash(
                     let mut hasher = Sha1::new();
                     hasher.update(secret);
                     hasher.update(salt);
-                    Ok(secret_eq(&hasher.finalize()[..], hash))
+                    Ok(secret_eq(&hasher.finalize(), hash))
                 },
                 "SHA256" => {
                     let mut hasher = Sha256::new();
@@ -236,7 +238,7 @@ pub async fn verify_secret_hash(
                     let mut hasher = Sha256::new();
                     hasher.update(secret);
                     hasher.update(salt);
-                    Ok(secret_eq(&hasher.finalize()[..], hash))
+                    Ok(secret_eq(&hasher.finalize(), hash))
                 },
                 "SHA512" => {
                     let mut hasher = Sha512::new();
@@ -250,7 +252,7 @@ pub async fn verify_secret_hash(
                     let mut hasher = Sha512::new();
                     hasher.update(secret);
                     hasher.update(salt);
-                    Ok(secret_eq(&hasher.finalize()[..], hash))
+                    Ok(secret_eq(&hasher.finalize(), hash))
                 },
                 "MD5" => {
                     Ok(digest_matches(&md5::compute(secret)[..], hashed_secret))

@@ -9,7 +9,7 @@ info:
     live (Server-Sent Events) telemetry streams.
   version: "1.0"
   license:
-    name: AGPL-3.0-only
+    name: AGPL-3.0-only OR LicenseRef-SEL
 servers:
   - url: https://{host}
     description: Stalwart server
@@ -116,7 +116,7 @@ paths:
   /api/account:
     get:
       operationId: getAccount
-      summary: Return the authenticated account's permissions and locale
+      summary: Return the authenticated account's permissions, edition and locale
       tags: [Account]
       responses:
         '200':
@@ -216,11 +216,11 @@ paths:
   /api/token/tracing:
     get:
       operationId: issueTracingToken
-      summary: Issue a short-lived token for live tracing
+      summary: Issue a short-lived token for live tracing (Enterprise)
       description: |
         Returns a plain-text bearer token, valid for 60 seconds, that authorises
         connecting to `/api/live/tracing` as a query parameter. Requires the
-        `LiveTracing` permission.
+        `LiveTracing` permission. Available only in the Enterprise edition.
       tags: [Live Telemetry]
       responses:
         '200':
@@ -234,16 +234,16 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Enterprise feature not available in this edition
 
   /api/token/metrics:
     get:
       operationId: issueMetricsToken
-      summary: Issue a short-lived token for live metrics
+      summary: Issue a short-lived token for live metrics (Enterprise)
       description: |
         Returns a plain-text bearer token, valid for 60 seconds, that authorises
         connecting to `/api/live/metrics` as a query parameter. Requires the
-        `LiveMetrics` permission.
+        `LiveMetrics` permission. Available only in the Enterprise edition.
       tags: [Live Telemetry]
       responses:
         '200':
@@ -257,7 +257,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Enterprise feature not available in this edition
 
   /api/live/delivery/{target}:
     get:
@@ -311,11 +311,11 @@ paths:
   /api/live/tracing:
     get:
       operationId: liveTracing
-      summary: Stream live tracing events
+      summary: Stream live tracing events (Enterprise)
       description: |
         Opens a `text/event-stream` connection streaming server trace events in
         real time. Requires `LiveTracing` permission; may be authenticated via
-        the `?token=` query parameter from `/api/token/tracing`.
+        the `?token=` query parameter from `/api/token/tracing`. Enterprise only.
       tags: [Live Telemetry]
       security:
         - bearerAuth: []
@@ -333,16 +333,16 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Enterprise feature not available in this edition
 
   /api/live/metrics:
     get:
       operationId: liveMetrics
-      summary: Stream live metrics events
+      summary: Stream live metrics events (Enterprise)
       description: |
         Opens a `text/event-stream` connection streaming server metrics in real
         time. Requires `LiveMetrics` permission; may be authenticated via the
-        `?token=` query parameter from `/api/token/metrics`.
+        `?token=` query parameter from `/api/token/metrics`. Enterprise only.
       tags: [Live Telemetry]
       security:
         - bearerAuth: []
@@ -360,7 +360,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Enterprise feature not available in this edition
 
 components:
   securitySchemes:
@@ -550,7 +550,7 @@ components:
 
     Account:
       type: object
-      required: [permissions, locale]
+      required: [permissions, edition, locale]
       properties:
         permissions:
           type: array
@@ -561,6 +561,10 @@ components:
             `sys-account-settings-get`).
           items:
             type: string
+        edition:
+          type: string
+          enum: [oss, community, enterprise]
+          description: Server edition
         locale:
           type: string
           description: Preferred locale for the account (IETF BCP 47-style tag)

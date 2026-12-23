@@ -4,7 +4,17 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import type { Schema, ObjectTypeObject, ObjectTypeSingleton, Fields, Form, List, EnumVariant } from '@/types/schema';
+import type {
+    Schema,
+    ObjectTypeObject,
+    ObjectTypeSingleton,
+    Fields,
+    Form,
+    List,
+    EnumVariant,
+    MapValueType,
+    ScalarType,
+} from '@/types/schema';
 
 export interface ResolvedObject {
     viewName: string;
@@ -34,6 +44,11 @@ export function resolveObject(schema: Schema, viewName: string): ResolvedObject 
         objectType: entry,
         permissionPrefix: entry.permissionPrefix,
     };
+}
+
+export function objectTraits(schema: Schema | null | undefined, viewOrObjectName: string): ObjectTypeObject | null {
+    const resolved = schema ? resolveObject(schema, viewOrObjectName) : null;
+    return resolved?.objectType.type === 'object' ? resolved.objectType : null;
 }
 
 export interface ResolvedSingleSchema {
@@ -347,6 +362,26 @@ export function getEnumVariant(
     name: string,
 ): EnumVariant | undefined {
     return schema?.enums[enumName]?.find((v) => v.name === name);
+}
+
+export function stringMaxLength(
+    schema: Schema | null | undefined,
+    schemaName: string,
+    property: string,
+): number | undefined {
+    const type = schema?.fields[schemaName]?.properties[property]?.type;
+    return type?.type === 'string' ? type.maxLength : undefined;
+}
+
+export function mapEntryValueType(
+    schema: Schema | null | undefined,
+    keyClass: ScalarType,
+    valueClass: MapValueType,
+    key: string,
+): MapValueType {
+    if (keyClass.type !== 'enum' || valueClass.type !== 'number') return valueClass;
+    const format = getEnumVariant(schema, keyClass.enumName, key)?.valueFormat;
+    return format ? { ...valueClass, format } : valueClass;
 }
 
 export interface ResolvedView {

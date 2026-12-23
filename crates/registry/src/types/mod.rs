@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -21,6 +21,7 @@ pub mod index;
 pub mod ipaddr;
 pub mod ipmask;
 pub mod list;
+pub mod localtime;
 pub mod map;
 pub mod socketaddr;
 pub mod string;

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -132,22 +132,11 @@ fn itip_unreachable_entries(
                 continue;
             }
 
-            let rsvp = !entry.params.iter().any(|param| {
-                matches!(
-                    (&param.name, &param.value),
-                    (
-                        ICalendarParameterName::Rsvp,
-                        ICalendarParameterValue::Bool(false)
-                    )
-                )
-            });
-
-            if rsvp
-                && entry
-                    .values
-                    .first()
-                    .and_then(|value| value.as_text())
-                    .is_some_and(|value| Email::new(value, account_emails).is_none())
+            if entry
+                .values
+                .first()
+                .and_then(|value| value.as_text())
+                .is_some_and(|value| Email::new(value, account_emails).is_none())
             {
                 unreachable.push((comp_id, entry_id));
             }
@@ -313,7 +302,8 @@ pub(crate) fn itip_export_component(
                 | ICalendarProperty::Duration
                 | ICalendarProperty::Due
                 | ICalendarProperty::Description
-                | ICalendarProperty::Summary,
+                | ICalendarProperty::Summary
+                | ICalendarProperty::Comment,
                 _,
             ) => {
                 comp.entries.push(entry.clone());
@@ -388,10 +378,9 @@ pub(crate) fn itip_date_params(source: &ICalendarEntry) -> Vec<ICalendarParamete
         .collect()
 }
 
-pub(crate) fn itip_finalize(ical: &mut ICalendar, scheduling_object_ids: &[u16]) {
+pub fn itip_strip_force_send(ical: &mut ICalendar) {
     for comp in ical.components.iter_mut() {
         if comp.component_type.is_scheduling_object() {
-            // Remove scheduling info from non-updated components
             for entry in comp.entries.iter_mut() {
                 if matches!(
                     entry.name,
@@ -404,6 +393,10 @@ pub(crate) fn itip_finalize(ical: &mut ICalendar, scheduling_object_ids: &[u16])
             }
         }
     }
+}
+
+pub(crate) fn itip_finalize(ical: &mut ICalendar, scheduling_object_ids: &[u16]) {
+    itip_strip_force_send(ical);
 
     for comp_id in scheduling_object_ids {
         let comp = &mut ical.components[*comp_id as usize];
@@ -483,6 +476,7 @@ impl ItipMessages {
             messages: messages
                 .into_iter()
                 .map(|m| TaskCalendarItipContents {
+                    from_name: itip_sender_name(&m.message, &m.from, m.from_organizer),
                     from: m.from,
                     i_calendar_data: m.message.to_string(),
                     is_from_organizer: m.from_organizer,
@@ -491,6 +485,19 @@ impl ItipMessages {
                 })
                 .collect(),
         }
+    }
+
+    pub fn new_except(mut messages: Vec<ItipMessage<ICalendar>>, skip: &[String]) -> Option<Self> {
+        if skip.is_empty() {
+            return Some(ItipMessages::new(messages));
+        }
+        messages.retain_mut(|message| {
+            message
+                .to
+                .retain(|to| !skip.iter().any(|skip| skip.eq_ignore_ascii_case(to)));
+            !message.to.is_empty()
+        });
+        (!messages.is_empty()).then(|| ItipMessages::new(messages))
     }
 
     pub fn queue(self, batch: &mut BatchBuilder) -> trc::Result<()> {
@@ -532,3 +539,79 @@ impl ItipSummary {
         }
     }
 }
+
+const MAX_SENDER_NAME: usize = 255;
+const MAILTO_SCHEME: &[u8] = b"mailto:";
+
+fn itip_sender_name(itip: &ICalendar, from: &str, is_from_organizer: bool) -> Option<String> {
+    let property = if is_from_organizer {
+        ICalendarProperty::Organizer
+    } else {
+        ICalendarProperty::Attendee
+    };
+    let raw_name = itip
+        .components
+        .iter()
+        .filter(|component| component.component_type.is_scheduling_object())
+        .flat_map(|component| component.entries.iter())
+        .filter(|entry| entry.name == property)
+        .filter(|entry| {
+            entry
+                .calendar_address()
+                .is_some_and(|address| address.eq_ignore_ascii_case(from))
+        })
+        .find_map(|entry| entry.parameter(&ICalendarParameterName::Cn)?.as_text())?;
+    let cleaned;
+    let name = if raw_name.contains(is_unsafe_name_char) {
+        cleaned = clean_sender_name(raw_name);
+        cleaned.as_str()
+    } else {
+        raw_name
+    }
+    .trim();
+    let name = name
+        .get(..name.floor_char_boundary(MAX_SENDER_NAME))?
+        .trim_end();
+    if name.is_empty()
+        || name.eq_ignore_ascii_case(from)
+        || name
+            .as_bytes()
+            .get(..MAILTO_SCHEME.len())
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case(MAILTO_SCHEME))
+    {
+        None
+    } else {
+        Some(name.to_string())
+    }
+}
+
+fn is_unsafe_name_char(ch: char) -> bool {
+    ch.is_control()
+        || matches!(
+            ch,
+            '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
+#[cold]
+fn clean_sender_name(name: &str) -> String {
+    let mut cleaned = String::with_capacity(name.len());
+    let mut last_is_space = false;
+    for ch in name.chars() {
+        if is_unsafe_name_char(ch) || ch.is_whitespace() {
+            if !last_is_space {
+                cleaned.push(' ');
+                last_is_space = true;
+            }
+        } else {
+            cleaned.push(ch);
+            last_is_space = false;
+        }
+    }
+    cleaned
+}
+
+#[cfg(all(test, stalwart_tests))]
+#[rustfmt::skip]
+#[path = "../../../../../stalwart-tests/unit/groupware/src/scheduling/itip/tests.rs"]
+mod tests;

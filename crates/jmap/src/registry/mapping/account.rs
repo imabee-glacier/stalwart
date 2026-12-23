@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -9,7 +9,9 @@ use crate::{
     registry::{
         mapping::{
             RegistryGetResponse, RegistryQueryResponse, RegistrySetResponse,
-            principal::build_set_error, public_key::PublicKeyManagement,
+            passkey::{passkey_get, passkey_set},
+            principal::build_set_error,
+            public_key::PublicKeyManagement,
         },
         query::RegistryQueryFilters,
         set::map_write_error,
@@ -47,7 +49,7 @@ use registry::{
     },
     types::{datetime::UTCDateTime, id::ObjectId},
 };
-use std::{net::IpAddr, str::FromStr};
+use std::{borrow::Cow, net::IpAddr, str::FromStr};
 use store::{
     registry::{
         RegistryFilterOp,
@@ -88,6 +90,7 @@ pub(crate) async fn account_set(
             'outer: for (id, value) in set.update.drain(..) {
                 if id != Id::singleton() {
                     set.response.not_updated.append(id, SetError::not_found());
+                    continue;
                 }
 
                 for (key, value) in value.into_expanded_object() {
@@ -103,15 +106,17 @@ pub(crate) async fn account_set(
                         if let Err(err) =
                             account.patch(JsonPointerPatch::new(&ptr).with_create(false), value)
                         {
+                            account = old_account.clone();
                             set.response.not_updated.append(id, err.into());
-                            break 'outer;
+                            continue 'outer;
                         }
                     } else {
+                        account = old_account.clone();
                         set.response.not_updated.append(
                             id,
                             SetError::invalid_properties().with_property(key.into_owned()),
                         );
-                        break 'outer;
+                        continue 'outer;
                     }
                 }
 
@@ -123,7 +128,7 @@ pub(crate) async fn account_set(
                 {
                     account = old_account.clone();
                     set.response.not_updated.append(id, err);
-                    break 'outer;
+                    continue;
                 }
 
                 set.response.updated.append(id, None);
@@ -349,6 +354,14 @@ pub(crate) async fn account_set(
         }
 
         ObjectType::AppPassword | ObjectType::ApiKey => {
+            let owner_permissions = if set.account_id != set.access_token.account_id()
+                && (!set.create.is_empty() || !set.update.is_empty())
+            {
+                Cow::Owned(set.server.user_account_permissions(&old_account).await?)
+            } else {
+                Cow::Borrowed(set.access_token.account_permissions())
+            };
+
             // Process creations
             if !set.create.is_empty() {
                 let account_cache = set.server.account(set.account_id).await?;
@@ -364,9 +377,6 @@ pub(crate) async fn account_set(
 
                 for credential in account.credentials.values() {
                     match credential {
-                        Credential::Passkey(c) => {
-                            last_credential_id = last_credential_id.max(c.credential_id.id());
-                        }
                         Credential::Password(c) => {
                             let credential_id = c.credential_id.id();
                             if credential_id > last_credential_id {
@@ -386,6 +396,12 @@ pub(crate) async fn account_set(
                                 last_credential_id = credential_id;
                             }
                             api_key_total += 1;
+                        }
+                        Credential::Passkey(c) => {
+                            let credential_id = c.credential_id.id();
+                            if credential_id > last_credential_id {
+                                last_credential_id = credential_id;
+                            }
                         }
                     }
                 }
@@ -452,9 +468,11 @@ pub(crate) async fn account_set(
                                 );
                                 continue 'outer;
                             }
-                            if let Err(err) =
-                                validate_credential_permissions(set.access_token, &credential)
-                            {
+                            if let Err(err) = validate_credential_permissions(
+                                set.access_token,
+                                &owner_permissions,
+                                &credential,
+                            ) {
                                 set.response.not_created.append(id, err);
                                 continue 'outer;
                             }
@@ -506,9 +524,11 @@ pub(crate) async fn account_set(
                                 );
                                 continue 'outer;
                             }
-                            if let Err(err) =
-                                validate_credential_permissions(set.access_token, &credential)
-                            {
+                            if let Err(err) = validate_credential_permissions(
+                                set.access_token,
+                                &owner_permissions,
+                                &credential,
+                            ) {
                                 set.response.not_created.append(id, err);
                                 continue 'outer;
                             }
@@ -557,7 +577,7 @@ pub(crate) async fn account_set(
                 if let Some(mut old_credential) = account
                     .credentials
                     .values_mut()
-                    .find(|credential| credential.credential_id() == id)
+                    .find(|credential| is_secondary_credential(credential, set.object_type, id))
                 {
                     let mut credential = old_credential.clone();
                     let mut unpatched_properties = VecMap::new();
@@ -622,7 +642,11 @@ pub(crate) async fn account_set(
                         && let Credential::AppPassword(old_sc) | Credential::ApiKey(old_sc) =
                             &*old_credential
                         && old_sc.permissions != new_sc.permissions
-                        && let Err(err) = validate_credential_permissions(set.access_token, new_sc)
+                        && let Err(err) = validate_credential_permissions(
+                            set.access_token,
+                            &owner_permissions,
+                            new_sc,
+                        )
                     {
                         set.response.not_updated.append(id, err);
                         continue 'outer;
@@ -642,26 +666,17 @@ pub(crate) async fn account_set(
                     .credentials
                     .0
                     .inner
-                    .iter_mut()
-                    .position(|c| c.value.credential_id() == id)
+                    .iter()
+                    .position(|c| is_secondary_credential(&c.value, set.object_type, id))
                 {
-                    let credentials = &mut account.credentials.inner_mut().inner;
-                    if !matches!(credentials[idx].value, Credential::Password(_)) {
-                        credentials.remove(idx);
-                        set.response.destroyed.push(id);
-                    } else {
-                        set.response.not_destroyed.append(
-                            id,
-                            SetError::forbidden().with_description(
-                                "Users are not allowed to destroy their own credentials.",
-                            ),
-                        );
-                    }
+                    account.credentials.inner_mut().inner.remove(idx);
+                    set.response.destroyed.push(id);
                 } else {
                     set.response.not_destroyed.append(id, SetError::not_found());
                 }
             }
         }
+        ObjectType::Passkey => passkey_set(&mut set, &mut account).await?,
         _ => unreachable!(),
     }
 
@@ -849,6 +864,7 @@ pub(crate) async fn account_get(
                 get.not_found(id);
             }
         }
+        ObjectType::Passkey => passkey_get(&mut get, account),
         _ => unreachable!(),
     }
 
@@ -869,51 +885,50 @@ pub(crate) async fn credential_query(
             .details("Account not found."));
     };
 
-    let credential_type = match query.object_type {
-        ObjectType::AppPassword => CredentialType::AppPassword,
-        ObjectType::ApiKey => CredentialType::ApiKey,
+    let (credential_type, date_property) = match query.object_type {
+        ObjectType::AppPassword => (CredentialType::AppPassword, Property::ExpiresAt),
+        ObjectType::ApiKey => (CredentialType::ApiKey, Property::ExpiresAt),
+        ObjectType::Passkey => (CredentialType::Passkey, Property::CreatedAt),
         _ => unreachable!(),
     };
-    let mut expires_at_filter = None;
+    let mut date_filter = None;
 
-    query
-        .request
-        .extract_filters(|property, op, value| match property {
-            Property::ExpiresAt => {
-                if let Some(value) = value
-                    .as_str()
-                    .and_then(|value| UTCDateTime::from_str(value).ok())
-                {
-                    expires_at_filter = Some((op, value));
-                    true
-                } else {
-                    false
-                }
-            }
-            _ => false,
-        })?;
+    query.request.extract_filters(|property, op, value| {
+        if property == date_property
+            && let Some(value) = value
+                .as_str()
+                .and_then(|value| UTCDateTime::from_str(value).ok())
+        {
+            date_filter = Some((op, value));
+            true
+        } else {
+            false
+        }
+    })?;
 
     let mut matches = Vec::new();
     for credential in account.credentials.iter() {
         if credential.object_type() == credential_type {
-            let (credential_id, expires_at) = match credential {
-                Credential::AppPassword(credential) => {
+            let (credential_id, date) = match credential {
+                Credential::AppPassword(credential) | Credential::ApiKey(credential) => {
                     (credential.credential_id, credential.expires_at)
                 }
-                Credential::ApiKey(credential) => (credential.credential_id, credential.expires_at),
+                Credential::Passkey(credential) => {
+                    (credential.credential_id, Some(credential.created_at))
+                }
                 _ => unreachable!(),
             };
-            if expires_at_filter.is_none_or(|(op, filter_value)| {
-                expires_at.is_some_and(|expires_at| match op {
-                    RegistryFilterOp::Equal => expires_at == filter_value,
-                    RegistryFilterOp::GreaterThan => expires_at > filter_value,
-                    RegistryFilterOp::GreaterEqualThan => expires_at >= filter_value,
-                    RegistryFilterOp::LowerThan => expires_at < filter_value,
-                    RegistryFilterOp::LowerEqualThan => expires_at <= filter_value,
+            if date_filter.is_none_or(|(op, filter_value)| {
+                date.is_some_and(|date| match op {
+                    RegistryFilterOp::Equal => date == filter_value,
+                    RegistryFilterOp::GreaterThan => date > filter_value,
+                    RegistryFilterOp::GreaterEqualThan => date >= filter_value,
+                    RegistryFilterOp::LowerThan => date < filter_value,
+                    RegistryFilterOp::LowerEqualThan => date <= filter_value,
                     RegistryFilterOp::TextMatch => false,
                 })
             }) {
-                matches.push((credential_id, expires_at));
+                matches.push((credential_id, date));
             }
         }
     }
@@ -923,7 +938,7 @@ pub(crate) async fn credential_query(
         .extract_parameters(query.server.core.jmap.query_max_results, None)?;
 
     match params.sort_by {
-        Property::ExpiresAt => {
+        property if property == date_property => {
             if params.sort_ascending {
                 matches.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
             } else {
@@ -964,26 +979,21 @@ pub(crate) async fn credential_query(
     Ok(response)
 }
 
-/// Removes the create-only verification inputs so they are never stored.
 fn take_step_up_inputs(value: &mut JmapValue<'_>) -> (Option<String>, Option<String>) {
-    let Some(object) = value.as_object_mut() else {
+    let Some(map) = value.as_object_mut() else {
         return (None, None);
     };
-    let mut take = |property| {
-        object
-            .remove(&Key::Property(property))
-            .and_then(|value| value.as_str().map(|value| value.into_owned()))
-            .filter(|value| !value.is_empty())
-    };
-    (take(Property::CurrentSecret), take(Property::OtpCode))
+    let current_secret = map
+        .remove(&Key::Property(Property::CurrentSecret))
+        .and_then(|value| value.into_string().map(|s| s.into_owned()))
+        .filter(|s| !s.is_empty());
+    let otp_code = map
+        .remove(&Key::Property(Property::OtpCode))
+        .and_then(|value| value.into_string().map(|s| s.into_owned()))
+        .filter(|s| !s.is_empty());
+    (current_secret, otp_code)
 }
 
-/// Verifies the caller before an app password or API key is created.
-///
-/// The caller, not the target account, is verified: administrators acting on
-/// another account prove their own identity. Accounts without a verifiable
-/// password (identity-provider accounts, passkey-only accounts) rely on OAuth
-/// scope restrictions instead, since only verified clients may manage credentials.
 async fn verify_credential_step_up(
     server: &Server,
     access_token: &AccessToken,
@@ -1072,14 +1082,23 @@ async fn has_verifiable_password(server: &Server, account_id: u32) -> trc::Resul
     Ok(user.password().is_some_and(|password| !password.is_empty()))
 }
 
+fn is_secondary_credential(credential: &Credential, object_type: ObjectType, id: Id) -> bool {
+    match (credential, object_type) {
+        (Credential::AppPassword(credential), ObjectType::AppPassword)
+        | (Credential::ApiKey(credential), ObjectType::ApiKey) => credential.credential_id == id,
+        _ => false,
+    }
+}
+
 pub(crate) fn validate_credential_permissions(
     access_token: &AccessToken,
+    owner_permissions: &Permissions,
     credential: &SecondaryCredential,
 ) -> Result<(), SetError<Property>> {
     let effective = match &credential.permissions {
-        CredentialPermissions::Inherit => access_token.account_permissions().clone(),
+        CredentialPermissions::Inherit => owner_permissions.clone(),
         CredentialPermissions::Disable(list) => {
-            let mut effective = access_token.account_permissions().clone();
+            let mut effective = owner_permissions.clone();
             effective.clear_many(&Permissions::from_permission(list.permissions.as_slice()));
             effective
         }
@@ -1092,3 +1111,8 @@ pub(crate) fn validate_credential_permissions(
         .can_grant_permissions(effective)
         .map_err(build_set_error)
 }
+
+#[cfg(all(test, stalwart_tests))]
+#[rustfmt::skip]
+#[path = "../../../../../../stalwart-tests/unit/jmap/src/registry/mapping/account/tests.rs"]
+mod tests;

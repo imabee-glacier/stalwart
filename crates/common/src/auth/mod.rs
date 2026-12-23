@@ -1,19 +1,19 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{
     auth::{active_script::ActiveScriptSlot, oauth::scope::OAuthScopes},
+    cache::http_auth::RevocationEpoch,
     expr::if_block::IfBlock,
     network::limiter::AccountLimits,
     storage::{ObjectQuota, encryption::AccountEncryption},
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use crate::storage::TenantQuota;
 // SPDX-SnippetEnd
 use compact_str::CompactString;
@@ -37,8 +37,9 @@ pub mod access_token;
 pub mod active_script;
 pub mod authentication;
 pub mod credential;
-pub mod masked;
+pub mod link_token;
 pub mod oauth;
+pub mod passkey;
 pub mod permissions;
 pub mod rate_limit;
 pub mod sasl;
@@ -72,10 +73,9 @@ pub struct DomainCache {
     pub names: Box<[Box<str>]>,
     pub id: u32,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub id_directory: Option<u32>,
-
     pub id_tenant: Option<u32>,
     // SPDX-SnippetEnd
     pub catch_all: Option<Box<str>>,
@@ -85,9 +85,13 @@ pub struct DomainCache {
 
 pub const DOMAIN_FLAG_RELAY: u8 = 1;
 pub const DOMAIN_FLAG_SUB_ADDRESSING: u8 = 1 << 1;
+pub const DOMAIN_FLAG_DKIM2_STRICT: u8 = 1 << 3;
+pub const DOMAIN_FLAG_DNS_MANAGED: u8 = 1 << 4;
+pub const DOMAIN_FLAG_SUB_ADDRESSING_LOCAL_LOOKUP: u8 = 1 << 5;
+pub const DOMAIN_FLAG_DISABLED: u8 = 1 << 6;
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
 pub const DOMAIN_FLAG_SCIM_PROVISIONING: u8 = 1 << 2;
 // SPDX-SnippetEnd
@@ -98,7 +102,7 @@ pub struct AccountCache {
     pub id: u32,
     pub addresses: Box<[EmailAddress]>,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub id_tenant: Option<u32>,
     // SPDX-SnippetEnd
@@ -134,6 +138,9 @@ impl AccountStorage {
 }
 
 pub const ACCOUNT_IS_USER: u64 = 1;
+pub const ACCOUNT_IS_ROOM: u64 = 1 << 1;
+pub const ACCOUNT_IS_EQUIPMENT: u64 = 1 << 2;
+pub(crate) const ACCOUNT_TYPE_MASK: u64 = ACCOUNT_IS_USER | ACCOUNT_IS_ROOM | ACCOUNT_IS_EQUIPMENT;
 
 #[derive(Debug, Clone)]
 pub struct RoleCache {
@@ -148,9 +155,8 @@ pub struct MailingListCache {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone)]
 pub struct TenantCache {
     pub id_roles: TinyVec<[u32; 3]>,
@@ -172,6 +178,7 @@ pub struct AccessToken {
     scope_idx: usize,
     inner: Arc<AccessTokenInner>,
     token_scope: Option<TokenScope>,
+    revocation_epoch: RevocationEpoch,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,7 +195,7 @@ pub struct AccessTokenInner {
     pub(crate) account_id: u32,
     pub(crate) obj_size: u32,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub(crate) tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -229,7 +236,7 @@ pub struct AccountInfo {
 pub struct ChangedBy {
     pub account_id: u32,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     pub tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -340,9 +347,8 @@ impl CacheItemWeight for MailingListCache {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 impl CacheItemWeight for TenantCache {
     fn weight(&self) -> u64 {
         std::mem::size_of::<TenantCache>() as u64
@@ -367,6 +373,7 @@ impl BuildAccessToken for Arc<AccessTokenInner> {
             scope_idx: 0,
             inner: self,
             token_scope: None,
+            revocation_epoch: RevocationEpoch::default(),
         }
     }
 }
@@ -404,9 +411,8 @@ impl AccountCache {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     #[inline]
     pub fn is_same_tenant(&self, access_token: &AccessToken) -> bool {
         self.id_tenant == access_token.tenant_id()
@@ -419,10 +425,13 @@ impl DomainCache {
         self.names.first().map(|s| s.as_ref()).unwrap_or_default()
     }
 
-    // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-    // SPDX-License-Identifier: AGPL-3.0-only
+    pub fn is_enabled(&self) -> bool {
+        (self.flags & DOMAIN_FLAG_DISABLED) == 0
+    }
 
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
     #[inline]
     pub fn is_same_tenant(&self, other: &DomainCache) -> bool {
         self.id_tenant == other.id_tenant
@@ -430,7 +439,7 @@ impl DomainCache {
     // SPDX-SnippetEnd
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     #[inline]
     pub fn allows_scim_provisioning(&self) -> bool {

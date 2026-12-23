@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -53,7 +53,34 @@ impl jmap_tools::Element for RegistryValue {
                 | Property::ListenerIds
                 | Property::PublicKey
                 | Property::QueueId
-                | Property::AcmeProviderId => {
+                | Property::AcmeProviderId
+                | Property::BlobEncryptionKey
+                | Property::BackupEncryptionKey
+                | Property::DelegateIds
+                | Property::AccountDomainId
+                | Property::AssignedAccountIds
+                | Property::AuthorAccountId
+                | Property::CalendarId
+                | Property::CoHostIds
+                | Property::CopyTo
+                | Property::CredentialId
+                | Property::DefaultVideoProviderId
+                | Property::DocumentId
+                | Property::EventAccountId
+                | Property::ExcludeBookingId
+                | Property::HostIds
+                | Property::InviteeIds
+                | Property::MoveTo
+                | Property::OptionalInviteeIds
+                | Property::PageId
+                | Property::PollId
+                | Property::PrincipalId
+                | Property::ProviderId
+                | Property::ResourceIds
+                | Property::ResponseId
+                | Property::TargetAccountId
+                | Property::TargetCalendarId
+                | Property::TemplateId => {
                     if let Some(reference) = value.strip_prefix('#') {
                         Some(RegistryValue::IdReference(reference.to_string()))
                     } else {
@@ -61,9 +88,12 @@ impl jmap_tools::Element for RegistryValue {
                     }
                 }
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
-                Property::MemberTenantId | Property::DefaultTenantRoleIds | Property::ModelId => {
+                Property::MemberTenantId
+                | Property::DefaultTenantRoleIds
+                | Property::ModelId
+                | Property::GatewayId => {
                     if let Some(reference) = value.strip_prefix('#') {
                         Some(RegistryValue::IdReference(reference.to_string()))
                     } else {
@@ -115,3 +145,8 @@ impl From<BlobId> for RegistryValue {
         RegistryValue::BlobId(id)
     }
 }
+
+#[cfg(all(test, stalwart_tests))]
+#[rustfmt::skip]
+#[path = "../../../../../stalwart-tests/unit/registry/src/jmap/properties/tests.rs"]
+mod tests;

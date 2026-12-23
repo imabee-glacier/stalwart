@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -15,7 +15,7 @@ pub(crate) use get::requested_href;
 
 use super::{
     ArchivedResource, CacheFit, CachedItem, DavCollection, DavQuery, DavQueryFilter,
-    DavQueryResource,
+    DavQueryResource, assert_propfind_permission,
     uri::{DavUriResource, SyncCursor, UriResource},
 };
 use crate::{
@@ -48,7 +48,9 @@ use dead::{DeadDemand, DeadPresence, dead_property_names};
 use get::{get, multiget};
 use groupware::{
     DavCalendarResource, DavResourceName,
-    calendar::{SCHEDULE_INBOX_ID, alerts::DefaultAlertsResolver},
+    calendar::{
+        SCHEDULE_INBOX_ID, alerts::DefaultAlertsResolver, attendee_view::AttendeeViewResolver,
+    },
 };
 use http_proto::HttpResponse;
 use hyper::StatusCode;
@@ -152,17 +154,7 @@ impl PropFindRequestHandler for Server {
                 | Collection::Calendar
                 | Collection::AddressBook
                 | Collection::CalendarEventNotification => {
-                    // Validate permissions
-                    access_token.enforce_permission(match resource.collection {
-                        Collection::FileNode => Permission::DavFilePropFind,
-                        Collection::Calendar
-                        | Collection::CalendarEvent
-                        | Collection::CalendarEventNotification => Permission::DavCalPropFind,
-                        Collection::AddressBook | Collection::ContactCard => {
-                            Permission::DavCardPropFind
-                        }
-                        _ => unreachable!(),
-                    })?;
+                    assert_propfind_permission(access_token, resource.collection)?;
 
                     self.handle_dav_query(
                         access_token,
@@ -180,7 +172,7 @@ impl PropFindRequestHandler for Server {
                 }
                 Collection::Principal => {
                     if !access_token.is_member(account_id)
-                        && !access_token.has_permission(Permission::SysAccountQuery)
+                        && !access_token.may_query_any_account()
                         && self
                             .try_account(account_id)
                             .await
@@ -207,6 +199,7 @@ impl PropFindRequestHandler for Server {
                             Collection::Principal,
                             [account_id].into_iter(),
                             &request,
+                            headers.ret,
                             &mut response,
                         )
                         .await?;
@@ -239,17 +232,7 @@ impl PropFindRequestHandler for Server {
 
             if return_children {
                 let ids = if !matches!(resource.collection, Collection::Principal) {
-                    // Validate permissions
-                    access_token.enforce_permission(match resource.collection {
-                        Collection::FileNode => Permission::DavFilePropFind,
-                        Collection::Calendar
-                        | Collection::CalendarEvent
-                        | Collection::CalendarEventNotification => Permission::DavCalPropFind,
-                        Collection::AddressBook | Collection::ContactCard => {
-                            Permission::DavCardPropFind
-                        }
-                        _ => unreachable!(),
-                    })?;
+                    assert_propfind_permission(access_token, resource.collection)?;
                     RoaringBitmap::from_iter(
                         access_token.all_ids_by_collection(resource.collection),
                     )
@@ -260,9 +243,8 @@ impl PropFindRequestHandler for Server {
                     // Return all principals
                     let query = RegistryQuery::new(ObjectType::Account);
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
-
                     let query = query.with_tenant(access_token.tenant_id());
                     // SPDX-SnippetEnd
                     self.registry()
@@ -278,6 +260,7 @@ impl PropFindRequestHandler for Server {
                     resource.collection,
                     ids.into_iter(),
                     &request,
+                    headers.ret,
                     &mut response,
                 )
                 .await?;
@@ -486,6 +469,7 @@ impl PropFindRequestHandler for Server {
         };
         let mut instances_exceeded = false;
         let mut default_alerts = DefaultAlertsResolver::default();
+        let mut attendee_views = AttendeeViewResolver::default();
         let mut paths = paths.into_iter();
 
         'outer: loop {
@@ -543,6 +527,7 @@ impl PropFindRequestHandler for Server {
                             event.inner,
                             content.stored(),
                             &mut default_alerts,
+                            &mut attendee_views,
                         )
                         .await?
                 {
@@ -664,14 +649,12 @@ impl PropFindRequestHandler for Server {
             .await
             .caused_by(trc::location!())?
             .max(0) as u64;
-
         let mut available =
             (account.quota_disk > 0).then(|| account.quota_disk.saturating_sub(used));
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if let Some(tenant_id) = account.id_tenant {
             let tenant = self.tenant(tenant_id).await.caused_by(trc::location!())?;
 

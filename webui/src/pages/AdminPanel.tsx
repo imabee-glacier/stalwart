@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/authStore';
@@ -17,13 +17,7 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { MainContent } from '@/components/layout/MainContent';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { LoadingFallback } from '@/components/common/LoadingFallback';
-import {
-    findFirstAccessibleLinkInLayout,
-    findFirstVisibleLinkInLayout,
-    isLinkAccessible,
-    layoutContainsLink,
-    visibleLayouts,
-} from '@/lib/layout';
+import { findFirstVisibleLinkInLayout, isLinkVisible, layoutContainsLink, visibleLayouts } from '@/lib/layout';
 import { useCanAccess, usePermissionCheckers } from '@/hooks/usePermissions';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { friendlyName } from '@/hooks/useGlobalSearch';
@@ -35,6 +29,32 @@ import { Button } from '@/components/ui/button';
 const BootstrapWizard = lazy(() =>
     import('@/components/bootstrap/BootstrapWizard').then((m) => ({ default: m.BootstrapWizard })),
 );
+
+function SessionAlert({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) {
+    const { t } = useTranslation();
+    const navigate = useNavigate();
+    const logout = useAuthStore((s) => s.logout);
+    return (
+        <div className="flex min-h-screen items-center justify-center">
+            <div role="alert" className="max-w-xl px-4 text-center">
+                <h1 className="page-title text-destructive">{title}</h1>
+                <p className="mt-2 text-muted-foreground">{detail}</p>
+                <div className="mt-4 flex justify-center gap-2">
+                    {children}
+                    <Button
+                        variant="outline"
+                        onClick={() => {
+                            logout();
+                            navigate('/login');
+                        }}
+                    >
+                        {t('logout', 'Logout')}
+                    </Button>
+                </div>
+            </div>
+        </div>
+    );
+}
 
 export default function AdminPanel() {
     const { t } = useTranslation();
@@ -68,7 +88,6 @@ export default function AdminPanel() {
             const dashboardId = viewName.slice('Dashboard/'.length);
             label = schema?.dashboards?.find((dashboard) => dashboard.id === dashboardId)?.label;
         }
-        // SPDX-SnippetEnd
         if (label === undefined) {
             for (const entry of searchIndex) {
                 if (entry.type !== 'link' || entry.viewName !== viewName) continue;
@@ -86,11 +105,11 @@ export default function AdminPanel() {
 
     useDocumentTitle(pageTitle);
 
-    const isBootstrapMode = useMemo(() => {
-        if (!schema) return false;
-        if (!canViewBootstrap) return false;
-        return visibleLayouts(schema, canGet, hasPerm).length === 0;
-    }, [schema, canViewBootstrap, canGet, hasPerm]);
+    const hasNoVisiblePages = useMemo(
+        () => schema !== null && visibleLayouts(schema, canGet, hasPerm).length === 0,
+        [schema, canGet, hasPerm],
+    );
+    const isBootstrapMode = hasNoVisiblePages && canViewBootstrap;
 
     useEffect(() => {
         if (!init.isSuccess || !schema) return;
@@ -98,14 +117,8 @@ export default function AdminPanel() {
         const layouts = visibleLayouts(schema, canGet, hasPerm);
         const pickDefault = (): { layoutName: string; link: string | null } | null => {
             for (const layout of layouts) {
-                const link = findFirstAccessibleLinkInLayout(schema, layout, canGet, hasPerm);
+                const link = findFirstVisibleLinkInLayout(schema, layout, canGet, hasPerm);
                 if (link) return { layoutName: layout.name, link };
-            }
-            if (layouts[0]) {
-                return {
-                    layoutName: layouts[0].name,
-                    link: findFirstVisibleLinkInLayout(schema, layouts[0], canGet, hasPerm),
-                };
             }
             return null;
         };
@@ -115,7 +128,7 @@ export default function AdminPanel() {
             if (link) navigate(`/${layoutName}/${link}`, { replace: true });
         };
 
-        if (section && viewName && !isLinkAccessible(schema, viewName, canGet, hasPerm)) {
+        if (section && viewName && !isLinkVisible(schema, viewName, canGet, hasPerm)) {
             const fallback = pickDefault();
             if (fallback && (fallback.layoutName !== section || fallback.link !== viewName)) {
                 redirectTo(fallback.layoutName, fallback.link);
@@ -152,15 +165,11 @@ export default function AdminPanel() {
 
     if (init.isError) {
         return (
-            <div className="flex min-h-screen items-center justify-center">
-                <div role="alert" className="text-center">
-                    <h1 className="page-title text-destructive">{t('errors.loadSchemaFailed')}</h1>
-                    <p className="mt-2 text-muted-foreground">{errorMessage(init.error)}</p>
-                    <Button className="mt-4" onClick={() => void init.refetch()} disabled={init.isFetching}>
-                        {t('common.retry', 'Retry')}
-                    </Button>
-                </div>
-            </div>
+            <SessionAlert title={t('errors.loadSchemaFailed')} detail={errorMessage(init.error)}>
+                <Button onClick={() => void init.refetch()} disabled={init.isFetching}>
+                    {t('common.retry', 'Retry')}
+                </Button>
+            </SessionAlert>
         );
     }
 
@@ -173,6 +182,18 @@ export default function AdminPanel() {
                     <BootstrapWizard />
                 </Suspense>
             </ErrorBoundary>
+        );
+    }
+
+    if (hasNoVisiblePages) {
+        return (
+            <SessionAlert
+                title={t('errors.noAccessiblePages', 'You do not have access to any page of the admin panel.')}
+                detail={t(
+                    'errors.noAccessiblePagesDetail',
+                    'This session grants none of the permissions the panel pages need. If you signed in through OAuth, check the scopes the application requests.',
+                )}
+            />
         );
     }
 

@@ -9,12 +9,17 @@ import { useTranslation } from 'react-i18next';
 import { Label } from '@/components/ui/label';
 import { Markdown } from '@/components/common/Markdown';
 import { FieldValue } from '@/components/values/FieldValue';
-import { SievepadButton } from '@/components/forms/SievepadButton';
 import { FieldScopeProvider } from '@/components/forms/FormProvider';
 import { FieldControl } from '@/components/forms/widgets/FieldControl';
-import { widgetTraits } from '@/components/forms/widgets/registry';
-import { fieldIds, useFieldScope, useFormContext } from '@/components/forms/formContext';
-import { requiredMarker } from '@/components/forms/formLogic';
+import { resolveWidget } from '@/extensions/widgets';
+import {
+    fieldIds,
+    useEnclosingSchema,
+    useFieldErrors,
+    useFieldScope,
+    useFormContext,
+} from '@/components/forms/formContext';
+import { fieldPath, requiredMarker } from '@/components/forms/formLogic';
 import { cn } from '@/lib/utils';
 import type { ControlProps } from '@/components/forms/widgets/types';
 import type { Field, FormField } from '@/types/schema';
@@ -28,6 +33,7 @@ export interface FieldRowProps {
     onChange: (value: unknown) => void;
     error?: string;
     readOnly?: boolean;
+    onBlur?: () => void;
 }
 
 interface FieldLabelProps {
@@ -59,25 +65,37 @@ export function FieldLabel({ id, htmlFor, label, marker }: FieldLabelProps) {
 export function FieldError({ id, error }: { id: string; error?: string }) {
     if (!error) return null;
     return (
-        <p id={id} className="text-xs font-medium text-destructive">
+        <p id={id} data-slot="field-error" className="text-xs font-medium text-destructive">
             {error}
         </p>
     );
 }
 
-export function FieldRow({ field, formField, value, onChange, error, readOnly: forceReadOnly = false }: FieldRowProps) {
+export function FieldRow({
+    field,
+    formField,
+    value,
+    onChange,
+    error: givenError,
+    readOnly: forceReadOnly = false,
+    onBlur,
+}: FieldRowProps) {
     const ctx = useFormContext();
     const scope = useFieldScope();
+    const container = useEnclosingSchema();
+    const nestedErrors = useFieldErrors();
 
     const ft = field.type;
-    const ids = fieldIds(ctx.idPrefix, [...scope.path, formField.name]);
+    const path = [...scope.path, formField.name];
+    const ids = fieldIds(ctx.idPrefix, path);
     const topLevel = scope.path.length === 0;
+    const error = givenError ?? (topLevel ? undefined : nestedErrors[fieldPath(path)]);
     const readOnly =
         scope.readOnly ||
         forceReadOnly ||
         field.update === 'serverSet' ||
         (topLevel && ctx.mode === 'edit' && field.update === 'immutable');
-    const traits = widgetTraits(ft);
+    const { traits, RowAddon } = resolveWidget(ft, container);
     const asValue = readOnly && traits.readOnlyAsValue;
     const marker = requiredMarker(field, readOnly);
     const describedBy =
@@ -91,19 +109,12 @@ export function FieldRow({ field, formField, value, onChange, error, readOnly: f
         'aria-required': marker === 'required' && ARIA_REQUIRED_TYPES.has(ft.type) ? true : undefined,
     };
 
+    const widgetProps = { type: ft, field, formField, value, onChange, readOnly, control, error };
     let body: ReactNode = asValue ? (
         <FieldValue schema={ctx.schema} type={ft} value={value} />
     ) : (
         <FieldScopeProvider name={formField.name} readOnly={readOnly}>
-            <FieldControl
-                type={ft}
-                field={field}
-                formField={formField}
-                value={value}
-                onChange={onChange}
-                readOnly={readOnly}
-                control={control}
-            />
+            <FieldControl {...widgetProps} />
         </FieldScopeProvider>
     );
     if (!asValue && traits.labelMode === 'group') {
@@ -116,8 +127,9 @@ export function FieldRow({ field, formField, value, onChange, error, readOnly: f
 
     if (traits.labelMode === 'none') {
         return (
-            <div data-slot="field-row" className="space-y-1.5 py-4">
+            <div data-slot="field-row" className="space-y-1.5 py-4" onBlur={onBlur}>
                 {body}
+                {RowAddon && <RowAddon {...widgetProps} />}
                 <FieldError id={ids.errorId} error={error} />
             </div>
         );
@@ -127,6 +139,7 @@ export function FieldRow({ field, formField, value, onChange, error, readOnly: f
     return (
         <div
             data-slot="field-row"
+            onBlur={onBlur}
             className={cn(
                 'py-4',
                 layout === 'side' ? 'field-grid' : 'grid gap-x-8 gap-y-2',
@@ -151,9 +164,7 @@ export function FieldRow({ field, formField, value, onChange, error, readOnly: f
             </div>
             <div className={cn('min-w-0 space-y-1.5', layout === 'inline' && 'pt-0.5', asValue && '@xl:pt-2')}>
                 <div>{body}</div>
-                {ft.type === 'string' && ft.format === 'sieve' && (
-                    <SievepadButton scriptName={ctx.recordLabel} source={typeof value === 'string' ? value : ''} />
-                )}
+                {RowAddon && <RowAddon {...widgetProps} />}
                 {layout !== 'inline' && <FieldError id={ids.errorId} error={error} />}
             </div>
             {layout === 'inline' && error && (

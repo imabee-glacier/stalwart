@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -502,7 +502,7 @@ fn is_enabled(task_type: TaskType, roles: &ClusterRoles) -> bool {
             roles.account_maintenance
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         TaskType::TenantMaintenance => roles.account_maintenance,
         // SPDX-SnippetEnd
@@ -519,9 +519,12 @@ fn is_enabled(task_type: TaskType, roles: &ClusterRoles) -> bool {
         | TaskType::AcmeRenewal
         | TaskType::DkimManagement
         | TaskType::DnsManagement
-        | TaskType::ExternalPublicKeyMaintenance => true,
+        | TaskType::ExternalPublicKeyMaintenance
+        | TaskType::BookingMessage
+        | TaskType::BookingTimeout
+        | TaskType::PollMessage => true,
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         TaskType::RestoreArchivedItem => true,
         // SPDX-SnippetEnd

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -7,12 +7,15 @@
 #![warn(clippy::large_futures)]
 
 pub mod api;
+mod assets;
 pub mod auth;
+pub mod branding;
 pub mod form;
+mod legacy_rsvp;
 pub mod request;
 mod stream;
 
-use common::Inner;
+use common::{Core, Inner};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -24,4 +27,14 @@ impl HttpSessionManager {
     pub fn new(inner: Arc<Inner>) -> Self {
         Self { inner }
     }
+}
+
+#[cfg(feature = "exchange")]
+pub(crate) fn is_exchange_enabled(core: &Core) -> bool {
+    core.exchange.enabled
+}
+
+#[cfg(not(feature = "exchange"))]
+pub(crate) fn is_exchange_enabled(_core: &Core) -> bool {
+    false
 }

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -35,9 +35,8 @@ use compact_str::CompactString;
 use std::{fmt::Write, future::Future, vec};
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use crate::analysis::ai::SpamFilterAnalyzeAi;
 // SPDX-SnippetEnd
 use utils::glob::GlobMap;
@@ -247,11 +246,10 @@ impl SpamFilterAnalyzeScore for Server {
         let mut acc = ScoreAccumulator::new(&ctx.result, scores);
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
 
         // AI classification
-
         self.spam_filter_analyze_ai(ctx, &mut acc).await;
 
         // SPDX-SnippetEnd

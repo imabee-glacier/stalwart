@@ -1,11 +1,12 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use calcard::vcard::VCardVersion;
 use compact_str::{CompactString, ToCompactString};
+use http_proto::range::ByteRange;
 use trc::Value;
 
 pub mod parser;
@@ -52,12 +53,6 @@ pub struct RequestHeaders<'x> {
     pub if_: Vec<If<'x>>,
     pub range: Option<ByteRange>,
     pub if_range: Option<&'x str>,
-}
-
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum ByteRange {
-    Offset { start: u64, end: Option<u64> },
-    Suffix(u64),
 }
 
 pub struct ResourceState<T: AsRef<str>> {

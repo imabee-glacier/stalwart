@@ -1,61 +1,25 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
  */
 
-use crate::{BlobStore, Store, backend::fs::FsStore};
-use registry::schema::structs::{BlobStoreBase, ShardedBlobStore};
+use crate::{BlobStore, Store, registry::bootstrap::Bootstrap};
+use registry::schema::structs::ShardedBlobStore;
 use std::{ops::Range, sync::Arc};
 
 pub struct ShardedBlob {
     pub stores: Vec<BlobStore>,
 }
 
-#[allow(unreachable_patterns)]
 impl ShardedBlob {
-    pub async fn open(config: ShardedBlobStore) -> Result<BlobStore, String> {
+    pub async fn open(config: ShardedBlobStore, bp: &mut Bootstrap) -> Result<BlobStore, String> {
         if config.stores.len() >= 2 {
             let mut stores = Vec::new();
 
             for store in config.stores {
-                let result = match store {
-                    #[cfg(feature = "s3")]
-                    BlobStoreBase::S3(s3_store) => {
-                        crate::backend::s3::S3Store::open(s3_store).await
-                    }
-                    #[cfg(feature = "azure")]
-                    BlobStoreBase::Azure(azure_store) => {
-                        crate::backend::azure::AzureStore::open(azure_store).await
-                    }
-                    BlobStoreBase::FileSystem(file_system_store) => {
-                        FsStore::open(file_system_store).await
-                    }
-                    #[cfg(feature = "foundation")]
-                    BlobStoreBase::FoundationDb(foundation_db_store) => {
-                        crate::backend::foundationdb::FdbStore::open(foundation_db_store)
-                            .await
-                            .map(BlobStore::Store)
-                    }
-                    #[cfg(feature = "postgres")]
-                    BlobStoreBase::PostgreSql(postgre_sql_store) => {
-                        crate::backend::postgres::PostgresStore::open(postgre_sql_store)
-                            .await
-                            .map(BlobStore::Store)
-                    }
-                    #[cfg(feature = "mysql")]
-                    BlobStoreBase::MySql(my_sql_store) => {
-                        crate::backend::mysql::MysqlStore::open(my_sql_store)
-                            .await
-                            .map(BlobStore::Store)
-                    }
-                    _ => Err(
-                        "Binary was not compiled with the selected blob store backend".to_string(),
-                    ),
-                };
-
-                stores.push(result?);
+                stores.push(BlobStore::open_base(store, bp).await?);
             }
             Ok(BlobStore::Sharded(Arc::new(ShardedBlob { stores })))
         } else {
@@ -93,7 +57,7 @@ impl ShardedBlob {
                     Store::RocksDb(store) => store.get_blob(key, read_range).await,
                     Store::Ephemeral(store) => store.get_blob(key, read_range).await,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     #[cfg(any(feature = "postgres", feature = "mysql"))]
                     Store::SQLReadReplica(store) => store.get_blob(key, read_range).await,
@@ -106,6 +70,7 @@ impl ShardedBlob {
                 #[cfg(feature = "azure")]
                 BlobStore::Azure(store) => store.get_blob(key, read_range).await,
                 BlobStore::Sharded(_) => unimplemented!(),
+                BlobStore::Mirrored(_) => Err(trc::StoreEvent::NotSupported.into()),
             }
         }
         .await
@@ -127,7 +92,7 @@ impl ShardedBlob {
                     Store::RocksDb(store) => store.put_blob(key, data).await,
                     Store::Ephemeral(store) => store.put_blob(key, &data).await,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     #[cfg(any(feature = "postgres", feature = "mysql"))]
                     // SPDX-SnippetEnd
@@ -140,6 +105,7 @@ impl ShardedBlob {
                 #[cfg(feature = "azure")]
                 BlobStore::Azure(store) => store.put_blob(key, data).await,
                 BlobStore::Sharded(_) => unimplemented!(),
+                BlobStore::Mirrored(_) => Err(trc::StoreEvent::NotSupported.into()),
             }
         }
         .await
@@ -161,7 +127,7 @@ impl ShardedBlob {
                     Store::RocksDb(store) => store.delete_blob(key).await,
                     Store::Ephemeral(store) => store.delete_blob(key).await,
                     // SPDX-SnippetBegin
-                    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                     // SPDX-License-Identifier: AGPL-3.0-only
                     #[cfg(any(feature = "postgres", feature = "mysql"))]
                     Store::SQLReadReplica(store) => store.delete_blob(key).await,
@@ -174,6 +140,7 @@ impl ShardedBlob {
                 #[cfg(feature = "azure")]
                 BlobStore::Azure(store) => store.delete_blob(key).await,
                 BlobStore::Sharded(_) => unimplemented!(),
+                BlobStore::Mirrored(_) => Err(trc::StoreEvent::NotSupported.into()),
             }
         }
         .await

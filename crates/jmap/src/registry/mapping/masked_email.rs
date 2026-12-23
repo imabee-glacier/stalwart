@@ -1,12 +1,11 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
- *
  */
 
 use crate::registry::mapping::{ObjectResponse, RegistrySetResponse, ValidationResult};
-use common::auth::masked::MaskedAddress;
+use common::network::masked::MaskedAddress;
 use jmap_proto::error::set::SetError;
 use rand::{RngExt, distr::Alphanumeric};
 use registry::{

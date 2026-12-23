@@ -61,11 +61,12 @@
     --destructive: #c2410c;
     --destructive-hover: #a8380a;
     --destructive-soft: #fde8dc;
+    --destructive-text: #ae3a0b;
     --destructive-foreground: #ffffff;
 
-    --success: #2f7d4f;
+    --success: #2b7549;
     --success-soft: #e1f0e4;
-    --warning: #a16207;
+    --warning: #975c06;
     --warning-soft: #fbefd2;
     --info: #2563a8;
     --info-soft: #e1ebf6;
@@ -80,8 +81,8 @@
     --shadow-c2: rgb(62 44 26 / 0.05);
     --hi: rgb(255 255 255 / 0);
 
-    --chart-1: #db2d54;
-    --chart-2: #2a9d8f;
+    --chart-1: #2a9d8f;
+    --chart-2: #db2d54;
     --chart-3: #d9822b;
     --chart-4: #4a3f8f;
     --chart-5: #8b7e6e;
@@ -127,7 +128,7 @@
     --ink-2: #1b1b1e;
     --ink-foreground: #f2f2f3;
     --ink-muted: #ababb1;
-    --ink-edge: rgb(255 255 255 / 0.07);
+    --ink-edge: rgb(255 255 255 / 0.16);
     --ink-accent: #ff8199;
     --ink-danger: #ff9d78;
     --ink-success: #6fcf97;
@@ -136,6 +137,7 @@
     --destructive: #e0602f;
     --destructive-hover: #ea7246;
     --destructive-soft: #3a2119;
+    --destructive-text: #ea7246;
     --destructive-foreground: #ffffff;
 
     --success: #6fcf97;
@@ -153,8 +155,8 @@
     --shadow-c2: rgb(0 0 0 / 0.3);
     --hi: rgb(255 255 255 / 0.045);
 
-    --chart-1: #ff5c7f;
-    --chart-2: #4cc3b3;
+    --chart-1: #4cc3b3;
+    --chart-2: #ff5c7f;
     --chart-3: #f0a35a;
     --chart-4: #a99bf0;
     --chart-5: #9e9ea4;
@@ -207,6 +209,7 @@
     --color-destructive: var(--destructive);
     --color-destructive-hover: var(--destructive-hover);
     --color-destructive-soft: var(--destructive-soft);
+    --color-destructive-text: var(--destructive-text);
     --color-destructive-foreground: var(--destructive-foreground);
 
     --color-success: var(--success);
@@ -237,15 +240,18 @@
     --shadow-lift: inset 0 1px 0 var(--hi), 0 2px 4px var(--shadow-c2), 0 22px 40px -22px var(--shadow-c);
     --shadow-pop: inset 0 1px 0 var(--hi), 0 2px 6px var(--shadow-c2), 0 26px 50px -16px var(--shadow-c);
     --shadow-ink: inset 0 0 0 1px var(--ink-edge), 0 2px 6px var(--shadow-c2), 0 26px 50px -16px var(--shadow-c);
-    --shadow-primary: 0 8px 20px -12px rgb(219 45 84 / 0.8);
+    --shadow-primary: 0 8px 20px -12px color-mix(in srgb, var(--primary) 80%, transparent);
 
-    --font-sans:
-        'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    --font-display: 'Plus Jakarta Sans Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
     --font-mono:
         'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 
     --ease-bento: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@theme {
+    --font-sans:
+        'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-display: 'Plus Jakarta Sans Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -255,6 +261,8 @@
 
     html {
         color-scheme: light;
+        scroll-padding-top: 6rem;
+        scroll-padding-bottom: 6rem;
     }
 
     html.dark {
@@ -281,6 +289,28 @@
     color: var(--card-foreground);
     border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-tile);
+}
+
+@utility checker-light {
+    background-color: #ffffff;
+    background-image: conic-gradient(#ece8e1 25%, transparent 0 50%, #ece8e1 0 75%, transparent 0);
+    background-size: 14px 14px;
+}
+
+@utility checker-dark {
+    background-color: #1a1a1c;
+    background-image: conic-gradient(#242427 25%, transparent 0 50%, #242427 0 75%, transparent 0);
+    background-size: 14px 14px;
+}
+
+@utility checker-tag-light {
+    background-color: rgb(255 255 255 / 0.85);
+    color: #5a534b;
+}
+
+@utility checker-tag-dark {
+    background-color: rgb(0 0 0 / 0.55);
+    color: rgb(255 255 255 / 0.8);
 }
 
 @utility field-surface {

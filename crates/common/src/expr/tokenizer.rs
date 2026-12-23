@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -160,6 +160,7 @@ impl<'x> Tokenizer<'x> {
                         b'+' => Token::BinaryOperator(BinaryOperator::Add),
                         b'*' => Token::BinaryOperator(BinaryOperator::Multiply),
                         b'/' => Token::BinaryOperator(BinaryOperator::Divide),
+                        b'%' => Token::BinaryOperator(BinaryOperator::Modulo),
                         b'-' => {
                             if self.is_start {
                                 Token::UnaryOperator(UnaryOperator::Minus)

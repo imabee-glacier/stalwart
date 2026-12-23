@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -11,9 +11,8 @@ use registry::{
     types::EnumImpl,
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use registry::schema::enums::TenantStorageQuota;
 // SPDX-SnippetEnd
 use registry::schema::enums::TaskType;
@@ -34,19 +33,19 @@ pub mod encryption;
 pub mod index;
 pub mod metadata;
 pub mod quota;
+pub mod retention;
 pub mod search;
 pub mod state;
 pub mod transaction;
 
 #[derive(Debug, Clone)]
-pub struct ObjectQuota([u32; StorageQuota::COUNT - 1]);
+pub struct ObjectQuota([u32; StorageQuota::COUNT]);
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone)]
-pub struct TenantQuota([u32; TenantStorageQuota::COUNT - 1]);
+pub struct TenantQuota([u32; TenantStorageQuota::COUNT]);
 // SPDX-SnippetEnd
 
 impl Server {
@@ -76,9 +75,8 @@ impl Server {
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     #[inline(always)]
     pub fn tracing_store(&self) -> &Store {
         &self.core.storage.tracing

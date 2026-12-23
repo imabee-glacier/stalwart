@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -26,7 +26,7 @@ use types::{
 pub struct ContainerCleanup {
     collection: Collection,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -35,7 +35,7 @@ pub struct ContainerCleanup {
 
 struct QuotaRefund {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     tenant_id: Option<u32>,
     // SPDX-SnippetEnd
@@ -47,7 +47,7 @@ impl ContainerCleanup {
         ContainerCleanup {
             collection,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_id: None,
             // SPDX-SnippetEnd
@@ -78,12 +78,10 @@ impl ContainerCleanup {
             .with_account_id(account_id)
             .with_collection(self.collection);
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         entry.release(batch, self.tenant_id);
         // SPDX-SnippetEnd
-
         true
     }
 }
@@ -131,9 +129,8 @@ impl Server {
         entries: StoredEntries,
     ) -> trc::Result<ContainerCleanup> {
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = if entries.is_empty() {
             None
         } else {
@@ -143,7 +140,7 @@ impl Server {
         Ok(ContainerCleanup {
             collection,
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
             tenant_id,
             // SPDX-SnippetEnd
@@ -164,9 +161,8 @@ impl Server {
             return Ok(());
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let tenant_id = self.owner_tenant(changed_by, account_id).await?;
         // SPDX-SnippetEnd
         if let Some(entry) = self
@@ -184,21 +180,18 @@ impl Server {
                 .with_account_id(account_id)
                 .with_collection(cleanup.collection);
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             entry.release(batch, tenant_id);
             // SPDX-SnippetEnd
-
             cursor.restore(batch);
         }
         Ok(())
     }
 
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-
     async fn owner_tenant(
         &self,
         changed_by: ChangedBy,
@@ -311,9 +304,8 @@ impl Server {
                 .and_then(|position| usage.get(position))
                 .map_or(0, |(_, bytes)| *bytes);
             // SPDX-SnippetBegin
-            // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+            // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
             // SPDX-License-Identifier: AGPL-3.0-only
-
             let refund = if bytes != 0 {
                 self.try_account(viewer_id)
                     .await?
@@ -325,7 +317,6 @@ impl Server {
                 None
             };
             // SPDX-SnippetEnd
-
             release_viewer(&mut batch, owner_id, links, refund);
             invalidations.invalidate(CacheInvalidation::PrivateMetadata(viewer_id));
         }
@@ -392,9 +383,8 @@ fn release_viewer(
     batch.with_account_id(viewer_id);
     if let Some(refund) = refund {
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         add_quota(batch, refund.tenant_id, -refund.bytes);
         // SPDX-SnippetEnd
     }

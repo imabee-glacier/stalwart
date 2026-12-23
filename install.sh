@@ -2,7 +2,7 @@
 # shellcheck shell=dash
 
 #
-# SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+# SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 #
 # SPDX-License-Identifier: AGPL-3.0-only
 #
@@ -52,28 +52,29 @@ main() {
         *)       err "❌ Install failed: Unsupported OS: $_uname" ;;
     esac
 
-    # Linux needs systemd or a Debian-style init.d system (for example Debian or
-    # Ubuntu without systemd). Fail before changing anything elsewhere.
     if [ "$_os" = "linux" ]; then
-        need_cmd useradd
+        if ! id -u "$_account" > /dev/null 2>&1; then
+            need_cmd useradd
+        fi
         if ! check_cmd systemctl; then
-            local _initd_cmd
-            for _initd_cmd in start-stop-daemon update-rc.d service; do
-                check_cmd "$_initd_cmd" || err "❌ Install failed: No systemd, and '$_initd_cmd' is missing. The installer supports systemd and Debian-style init.d; on other systems (for example Alpine with OpenRC) use the Docker image or install the release archive manually."
+            local _dep
+            for _dep in start-stop-daemon update-rc.d service; do
+                if ! check_cmd "$_dep"; then
+                    err "❌ Install failed: systemd not found and '$_dep' is missing (Debian: install 'init-system-helpers' and 'sysvinit-utils'). Use a Debian-style init.d system or the Docker image."
+                fi
             done
-            [ -d /etc/init.d ] && [ -r /lib/lsb/init-functions ] && [ -r /lib/init/vars.sh ] \
-                || err "❌ Install failed: No systemd, and /etc/init.d, /lib/lsb/init-functions or /lib/init/vars.sh is missing (on Debian, install the 'initscripts' package; on Ubuntu, 'sysvinit-utils')."
+            for _dep in /etc/init.d /lib/lsb/init-functions /lib/init/vars.sh; do
+                if [ ! -e "$_dep" ]; then
+                    err "❌ Install failed: systemd not found and '$_dep' is missing (Debian: install 'initscripts' and 'sysvinit-utils'). Use a Debian-style init.d system or the Docker image."
+                fi
+            done
         fi
     fi
 
     # Parse arguments
-    local _component="stalwart"
     local _prefix=""
     while [ $# -gt 0 ]; do
         case "$1" in
-            --fdb)
-                _component="stalwart-foundationdb"
-                ;;
             -h|--help)
                 print_usage
                 exit 0
@@ -125,26 +126,27 @@ main() {
     local _arch="$RETVAL"
     assert_nz "$_arch" "arch"
 
+    # Download and install the binary
+    say "⏳ Downloading stalwart for ${_arch}..."
+    local _tmp _tar
+    _tmp="$(mktemp -d)"
+    _tar="${_tmp}/stalwart.tar.gz"
+    ensure downloader "${BASE_URL}/stalwart-${_arch}.tar.gz" "$_tar" "$_arch"
+    ensure downloader "${BASE_URL}/stalwart-${_arch}.tar.gz.sha256" "${_tar}.sha256" "$_arch" \
+        "❌ Install failed: checksum file for stalwart-${_arch}.tar.gz is missing from the release."
+    if ! verify_sha256 "$_tar" "${_tar}.sha256" "stalwart-${_arch}.tar.gz"; then
+        ignore rm -rf "$_tmp"
+        exit 1
+    fi
+    ensure tar zxf "$_tar" -C "$_tmp"
+
     # Create service account
     create_account "$_os" "$_account"
 
     # Create directories
     ensure mkdir -p "$_bin_dir" "$_conf_dir" "$_log_dir" "$_data_dir"
 
-    # Download and install the binary
-    say "⏳ Downloading ${_component} for ${_arch}..."
-    local _tmp _tar _src_name
-    _tmp="$(mktemp -d)"
-    _tar="${_tmp}/stalwart.tar.gz"
-    ensure downloader "${BASE_URL}/${_component}-${_arch}.tar.gz" "$_tar" "$_arch"
-    ensure downloader "${BASE_URL}/${_component}-${_arch}.tar.gz.sha256" "${_tar}.sha256" "$_arch"
-    verify_sha256 "$_tar" "${_tar}.sha256"
-    ensure tar zxf "$_tar" -C "$_tmp"
-    _src_name="stalwart"
-    if [ "$_component" = "stalwart-foundationdb" ]; then
-        _src_name="stalwart-foundationdb"
-    fi
-    ensure cp "${_tmp}/${_src_name}" "${_bin_file}.new"
+    ensure cp "${_tmp}/stalwart" "${_bin_file}.new"
     ensure chmod 0755 "${_bin_file}.new"
     ensure mv -f "${_bin_file}.new" "$_bin_file"
     ensure rm -rf "$_tmp"
@@ -168,7 +170,7 @@ main() {
     case "$_os" in
         linux)
             if check_cmd systemctl; then
-                create_service_linux_systemd "$_bin_file" "$_config_file" "$_env_file" "$_account"
+                create_service_linux_systemd "$_bin_file" "$_config_file" "$_env_file" "$_account" "$_conf_dir" "$_data_dir" "$_log_dir"
                 _service_type="systemd"
             else
                 create_service_linux_initd "$_bin_file" "$_config_file" "$_env_file" "$_account" "$_log_dir"
@@ -193,6 +195,9 @@ main() {
     if [ -n "$_upgrade" ]; then
         say "🎉 Upgrade complete! The service was restarted with the new binary."
         say ""
+        if [ "$_service_type" = "systemd" ]; then
+            say_systemd_paths
+        fi
         return 0
     fi
     say "🎉 Installation complete!"
@@ -221,18 +226,20 @@ main() {
     say ""
     say "   Finish setup at: http://${_host}:${_port:-8080}/admin"
     say ""
+    if [ "$_service_type" = "systemd" ]; then
+        say_systemd_paths
+    fi
 
     return 0
 }
 
 print_usage() {
     cat <<'EOF'
-Usage: install.sh [--fdb] [PREFIX]
+Usage: install.sh [PREFIX]
 
 Install Stalwart into standard FHS paths or under a custom prefix.
 
 Options:
-  --fdb       Install the FoundationDB build.
   -h, --help  Show this help.
 
 With no PREFIX, Stalwart is installed under standard FHS paths:
@@ -325,9 +332,57 @@ create_account() {
     fi
 }
 
+config_store_dir() {
+    local _config="$1" _json _type _path
+    [ -r "$_config" ] || return 0
+    _json="$(tr -d '\n\r' < "$_config")"
+    _type="$(printf '%s' "$_json" | sed -n 's/.*"@type"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    _path="$(printf '%s' "$_json" | sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+    case "$_path" in
+        /) return 0 ;;
+        /*) ;;
+        *) return 0 ;;
+    esac
+    case "$_type" in
+        RocksDb) printf '%s' "$_path" ;;
+        Sqlite)
+            _path="$(dirname "$_path")"
+            [ "$_path" = "/" ] || printf '%s' "$_path"
+            ;;
+    esac
+}
+
+say_systemd_paths() {
+    say "The service can only write to the paths listed in ReadWritePaths"
+    say "of /etc/systemd/system/stalwart.service. If the data store, blob"
+    say "store or backups live elsewhere, add them with a drop-in:"
+    say "     sudo systemctl edit stalwart.service"
+    say "Other direct edits to the unit file are replaced on upgrade."
+    say ""
+}
+
 create_service_linux_systemd() {
-    local _bin="$1" _config="$2" _env="$3" _user="$4"
-    cat > /etc/systemd/system/stalwart.service <<EOF
+    local _bin="$1" _config="$2" _env="$3" _user="$4" _conf_dir="$5" _data_dir="$6" _log_dir="$7"
+    local _unit="/etc/systemd/system/stalwart.service"
+    local _protect_home="true" _path _store_dir _default_rw _rw_paths _kept_rw=""
+    _store_dir="$(config_store_dir "$_config")"
+    _default_rw="\"${_conf_dir}\" \"${_data_dir}\" \"${_log_dir}\""
+    _rw_paths="$_default_rw"
+    if [ -n "$_store_dir" ]; then
+        _rw_paths="${_rw_paths} \"-${_store_dir}\""
+    fi
+    if [ -f "$_unit" ]; then
+        _kept_rw="$(grep '^ReadWritePaths=' "$_unit" | grep -vF "ReadWritePaths=${_default_rw}" || true)"
+    fi
+    for _path in "$_bin" "$_conf_dir" "$_data_dir" "$_log_dir" "$_store_dir"; do
+        case "$_path" in
+            /home/*|/root/*|/run/user/*) _protect_home="false" ;;
+        esac
+    done
+    case "$_kept_rw" in
+        */home/*|*/root/*|*/run/user/*) _protect_home="false" ;;
+    esac
+    cat > "$_unit" <<EOF
 [Unit]
 Description=Stalwart
 Conflicts=postfix.service sendmail.service exim4.service
@@ -342,10 +397,37 @@ Restart=on-failure
 RestartSec=5
 EnvironmentFile=-${_env}
 ExecStart=${_bin} --config=${_config}
+ExecReload=/bin/kill -HUP \$MAINPID
 SyslogIdentifier=stalwart
 User=${_user}
 Group=${_user}
 AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+UMask=0077
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectClock=true
+ProtectHostname=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectProc=invisible
+ProcSubset=pid
+ProtectHome=${_protect_home}
+ProtectSystem=strict
+ReadWritePaths=${_rw_paths}
+${_kept_rw}
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target
@@ -465,8 +547,13 @@ case "\$1" in
         ;;
     esac
     ;;
+  reload|force-reload)
+    log_daemon_msg "Reloading Stalwart Server" "stalwart"
+    start-stop-daemon --stop --signal HUP --quiet --pidfile \$PIDFILE --name stalwart
+    log_end_msg \$?
+    ;;
   *)
-    echo "Usage: /etc/init.d/stalwart {start|stop|status|restart}" >&2
+    echo "Usage: /etc/init.d/stalwart {start|stop|status|restart|reload|force-reload}" >&2
     exit 3
     ;;
 esac
@@ -568,6 +655,8 @@ procname="${_bin}"
 command="/usr/sbin/daemon"
 command_args="-f -H -o \${stalwart_logfile} -p \${pidfile} -P \${supervisor_pidfile} ${_bin} --config=\${stalwart_config}"
 sig_stop="INT"
+extra_commands="reload"
+sig_reload="HUP"
 start_precmd="stalwart_precmd"
 
 stalwart_precmd()
@@ -618,6 +707,12 @@ get_architecture() {
         # Darwin `uname -m` lies
         if sysctl hw.optional.x86_64 | grep -q ': 1'; then
             _cputype=x86_64
+        fi
+    fi
+
+    if [ "$_ostype" = Darwin ] && [ "$_cputype" = x86_64 ]; then
+        if sysctl hw.optional.arm64 2>/dev/null | grep -q ': 1'; then
+            _cputype=aarch64
         fi
     fi
 
@@ -890,33 +985,42 @@ check_cmd() {
     command -v "$1" > /dev/null 2>&1
 }
 
-# Refuse to install an archive whose SHA-256 digest does not match the
-# checksum published alongside it in the release.
-verify_sha256() {
-    local _expected _actual
-    _expected="$(cut -d ' ' -f 1 < "$2" | tr -d '\r\n' | tr 'A-F' 'a-f')"
-    case "$_expected" in
-        *[!0-9a-f]* | "") err "Invalid checksum file for $(basename "$1")." ;;
-    esac
-    if [ "${#_expected}" -ne 64 ]; then
-        err "Invalid checksum file for $(basename "$1")."
-    fi
-    if check_cmd sha256sum; then
-        _actual="$(sha256sum "$1" | cut -d ' ' -f 1)"
-    elif check_cmd shasum; then
-        _actual="$(shasum -a 256 "$1" | cut -d ' ' -f 1)"
-    elif check_cmd openssl; then
-        _actual="$(openssl dgst -sha256 -r "$1" | cut -d ' ' -f 1)"
-    else
-        err "need 'sha256sum', 'shasum' or 'openssl' to verify the download"
-    fi
-    if [ "$_actual" != "$_expected" ]; then
-        err "Checksum mismatch for $(basename "$1"): refusing to install."
-    fi
-}
-
 assert_nz() {
     if [ -z "$1" ]; then err "assert_nz $2"; fi
+}
+
+verify_sha256() {
+    local _expected _actual=""
+    _expected="$(head -n 1 "$2")"
+    _expected="${_expected%% *}"
+    case "$_expected" in
+        *[!0-9a-f]*) _expected="" ;;
+    esac
+    if [ "${#_expected}" -ne 64 ]; then
+        say "❌ Install failed: malformed checksum file for $3." >&2
+        return 1
+    fi
+    if check_cmd sha256sum; then
+        _actual="$(sha256sum "$1")" || _actual=""
+    elif check_cmd shasum; then
+        _actual="$(shasum -a 256 "$1")" || _actual=""
+    elif check_cmd sha256; then
+        _actual="$(sha256 -q "$1")" || _actual=""
+    elif check_cmd openssl; then
+        _actual="$(openssl dgst -sha256 -r "$1")" || _actual=""
+    else
+        say "❌ Install failed: need 'sha256sum', 'shasum', 'sha256' or 'openssl' to verify the download." >&2
+        return 1
+    fi
+    _actual="${_actual%% *}"
+    if [ -z "$_actual" ]; then
+        say "❌ Install failed: could not compute the SHA-256 checksum of $3." >&2
+        return 1
+    fi
+    if [ "$_actual" != "$_expected" ]; then
+        say "❌ Install failed: checksum mismatch for $3, the download is corrupted or was tampered with." >&2
+        return 1
+    fi
 }
 
 # Run a command that should never fail. If the command fails execution
@@ -930,6 +1034,10 @@ ensure() {
 # use wget instead.
 downloader() {
     local _dld
+    local _not_found="${4-}"
+    if [ -z "$_not_found" ]; then
+        _not_found="❌  Binary for platform '${3-}' not found, this platform may be unsupported."
+    fi
     local _ciphersuites
     local _err
     local _status
@@ -965,7 +1073,7 @@ downloader() {
         fi
         if [ -n "$_err" ]; then
             if echo "$_err" | grep -q 404; then
-                err "❌  Binary for platform '$3' not found, this platform may be unsupported."
+                err "$_not_found"
             else
                 echo "$_err" >&2
             fi
@@ -996,7 +1104,7 @@ downloader() {
         fi
         if [ -n "$_err" ]; then
             if echo "$_err" | grep -q ' 404 Not Found'; then
-                err "❌  Binary for platform '$3' not found, this platform may be unsupported."
+                err "$_not_found"
             else
                 echo "$_err" >&2
             fi
@@ -1029,8 +1137,6 @@ check_help_for() {
     shift
 
     local _category
-    # curl 7.73+ lists most options only under "--help all"; the hint's wording
-    # changed in curl 8, so match the quoted argument rather than the sentence.
     if "$_cmd" --help | grep -q '"--help all"'; then
       _category="all"
     else

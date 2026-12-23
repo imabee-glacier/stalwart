@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -7,7 +7,8 @@
 use types::id::Id;
 
 use crate::schema::prelude::{
-    Account, Credential, GroupAccount, PasswordCredential, SecondaryCredential, UserAccount,
+    Account, Credential, GroupAccount, PasskeyCredential, PasswordCredential, SecondaryCredential,
+    UserAccount,
 };
 
 impl Account {
@@ -89,17 +90,27 @@ impl UserAccount {
             .map(|credential| credential.secret)
     }
 
+    pub fn passkeys(&self) -> impl Iterator<Item = &PasskeyCredential> {
+        self.credentials.iter().filter_map(|credential| {
+            if let Credential::Passkey(credential) = credential {
+                Some(credential)
+            } else {
+                None
+            }
+        })
+    }
+
     pub fn next_credential_id(&self) -> u64 {
         self.credentials
             .0
             .values()
             .map(|credential| match credential {
                 Credential::Password(credential) => credential.credential_id.id() + 1,
-                Credential::Passkey(credential) => credential.credential_id.id() + 1,
                 Credential::AppPassword(credential_properties)
                 | Credential::ApiKey(credential_properties) => {
                     credential_properties.credential_id.id() + 1
                 }
+                Credential::Passkey(credential) => credential.credential_id.id() + 1,
             })
             .max()
             .unwrap_or_default()
@@ -110,22 +121,22 @@ impl Credential {
     pub fn credential_id(&self) -> Id {
         match self {
             Credential::Password(credential) => credential.credential_id,
-            Credential::Passkey(credential) => credential.credential_id,
             Credential::AppPassword(credential_properties) => credential_properties.credential_id,
             Credential::ApiKey(credential_properties) => credential_properties.credential_id,
+            Credential::Passkey(credential) => credential.credential_id,
         }
     }
 
     pub fn set_credential_id(&mut self, credential_id: Id) {
         match self {
             Credential::Password(credential) => credential.credential_id = credential_id,
-            Credential::Passkey(credential) => credential.credential_id = credential_id,
             Credential::AppPassword(credential_properties) => {
                 credential_properties.credential_id = credential_id
             }
             Credential::ApiKey(credential_properties) => {
                 credential_properties.credential_id = credential_id
             }
+            Credential::Passkey(credential) => credential.credential_id = credential_id,
         }
     }
 

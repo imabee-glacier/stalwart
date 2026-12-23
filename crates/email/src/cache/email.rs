@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -385,6 +385,17 @@ impl MessageAccess {
                 .mailboxes()
                 .iter()
                 .any(|uid| mailboxes.contains(uid.mailbox_id)),
+        }
+    }
+
+    #[inline]
+    pub fn allows_all(&self, message: MessageRef<'_>) -> bool {
+        match self {
+            MessageAccess::All => true,
+            MessageAccess::Mailboxes(mailboxes) => message
+                .mailboxes()
+                .iter()
+                .all(|uid| mailboxes.contains(uid.mailbox_id)),
         }
     }
 

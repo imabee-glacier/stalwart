@@ -1,10 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-use super::action_vacation::MAX_SUBJECT_LEN;
+use super::action_vacation::{MAX_SUBJECT_LEN, header_safe};
 use crate::runtime::platform;
 use crate::{
     Context, Importance, Sieve,
@@ -19,6 +19,7 @@ use mail_builder::headers::date::Date;
 use mail_parser::HeaderName;
 use std::borrow::Cow;
 
+const MAX_MAILTO_RECIPIENTS: usize = 16;
 const DEFAULT_IMPORTANCE_HEADERS: (&str, &str) = ("Normal", "3 (Normal)");
 
 impl<'x> Context<'x> {
@@ -27,6 +28,10 @@ impl<'x> Context<'x> {
         script: &'x Sieve<'x>,
         notify: &ops::Notify,
     ) -> Result<(), RuntimeError> {
+        if self.num_out_messages >= self.runtime.max_out_messages {
+            return Ok(());
+        }
+
         for header in self.root_headers() {
             if header.is_named(&HeaderName::AutoSubmitted)
                 && header
@@ -44,8 +49,7 @@ impl<'x> Context<'x> {
         };
 
         let has_fcc = notify.fcc.present;
-        let is_mailto = scheme.eq_ignore_ascii_case("mailto")
-            && self.num_out_messages < self.runtime.max_out_messages;
+        let is_mailto = scheme.eq_ignore_ascii_case("mailto");
         let from = self.eval_opt(script, notify.from)?;
         let importance = self.eval_opt(script, notify.importance)?;
         let notify_message = self
@@ -119,8 +123,8 @@ impl<'x> Context<'x> {
                 method: uri,
             };
             self.actions.push(action);
-            self.num_out_messages += 1;
         }
+        self.num_out_messages += 1;
 
         if has_fcc {
             let fcc = &notify.fcc;
@@ -148,7 +152,7 @@ impl<'x> Context<'x> {
                 .to_ascii_lowercase()
                 .contains(&self.user_address.to_ascii_lowercase())
             {
-                return from;
+                return header_safe(from, self.runtime.max_header_size);
             }
         }
         self.user_from_field().into()
@@ -202,42 +206,48 @@ impl<'x> Context<'x> {
         }
 
         let mut has_subject = None;
-        let mut has_date = false;
-        let mut has_message_id = false;
         for (header, value) in &params.headers {
             match header {
                 HeaderName::Subject => {
                     has_subject = value.into();
-                    continue;
                 }
-                HeaderName::Date => {
-                    has_date = true;
+                HeaderName::From
+                | HeaderName::Date
+                | HeaderName::MessageId
+                | HeaderName::AutoSubmitted
+                | HeaderName::Received
+                | HeaderName::ReturnPath
+                | HeaderName::MimeVersion
+                | HeaderName::ContentType
+                | HeaderName::ContentTransferEncoding
+                | HeaderName::ContentDisposition
+                | HeaderName::ContentDescription
+                | HeaderName::ContentId
+                | HeaderName::ContentLanguage
+                | HeaderName::ContentLocation
+                | HeaderName::ResentTo
+                | HeaderName::ResentFrom
+                | HeaderName::ResentBcc
+                | HeaderName::ResentCc
+                | HeaderName::ResentSender
+                | HeaderName::ResentDate
+                | HeaderName::ResentMessageId => (),
+                _ => {
+                    message.extend_from_slice(header.as_str().as_bytes());
+                    message.extend_from_slice(b": ");
+                    message.extend_from_slice(value.as_bytes());
+                    message.extend_from_slice(b"\r\n");
                 }
-                HeaderName::MessageId => {
-                    has_message_id = true;
-                }
-                HeaderName::From => {
-                    continue;
-                }
-                _ => (),
             }
-            message.extend_from_slice(header.as_str().as_bytes());
-            message.extend_from_slice(b": ");
-            message.extend_from_slice(value.as_bytes());
-            message.extend_from_slice(b"\r\n");
         }
 
-        if !has_date {
-            message.extend_from_slice(b"Date: ");
-            message.extend_from_slice(Date::new(self.current_time).to_rfc822().as_bytes());
-            message.extend_from_slice(b"\r\n");
-        }
+        message.extend_from_slice(b"Date: ");
+        message.extend_from_slice(Date::new(self.current_time).to_rfc822().as_bytes());
+        message.extend_from_slice(b"\r\n");
 
-        if !has_message_id {
-            message.extend_from_slice(b"Message-ID: ");
-            platform::write_message_id(&mut message, &self.runtime.local_hostname);
-            message.extend_from_slice(b"\r\n");
-        }
+        message.extend_from_slice(b"Message-ID: ");
+        platform::write_message_id(&mut message, &self.runtime.local_hostname);
+        message.extend_from_slice(b"\r\n");
 
         message.extend_from_slice(b"Importance: ");
         message.extend_from_slice(importance.as_bytes());
@@ -255,7 +265,10 @@ impl<'x> Context<'x> {
         } else {
             self.message.subject().unwrap_or_default()
         };
-        let mut iter = subject.chars().enumerate();
+        let mut iter = subject
+            .chars()
+            .filter(|ch| !matches!(ch, '\r' | '\n'))
+            .enumerate();
         let mut buf = [0; 4];
         #[allow(clippy::while_let_on_iterator)]
         while let Some((pos, char)) = iter.next() {
@@ -391,6 +404,9 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
                     let ch = (hex1 << 4) | hex2;
 
                     match &state {
+                        State::Address(_) if ch.is_ascii_control() => {
+                            return None;
+                        }
                         State::Address((header, has_at)) => match ch {
                             b',' => {
                                 if *has_at {
@@ -398,7 +414,7 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
                                         &mut params,
                                         header.clone(),
                                         String::from_utf8(std::mem::take(&mut buf)).ok()?,
-                                    );
+                                    )?;
                                     has_addresses = true;
                                     state = State::Address((header.clone(), false));
                                 } else {
@@ -417,6 +433,11 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
                                 buf.push(ch);
                             }
                         },
+                        State::ParamName if !ch.is_ascii_alphanumeric() && !b"-_".contains(&ch) => {
+                            return None;
+                        }
+                        State::ParamValue(Mailto::Header(_) | Mailto::Other(_))
+                            if matches!(ch, b'\r' | b'\n') => {}
                         _ => buf.push(ch),
                     }
                 } else {
@@ -429,7 +450,7 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
                         &mut params,
                         header.clone(),
                         String::from_utf8(std::mem::take(&mut buf)).ok()?,
-                    );
+                    )?;
                     state = State::Address((header.clone(), false));
                     has_addresses = true;
                 }
@@ -443,7 +464,7 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
                             &mut params,
                             header.clone(),
                             String::from_utf8(std::mem::take(&mut buf)).ok()?,
-                        );
+                        )?;
                         has_addresses = true;
                     }
                     state = State::ParamName;
@@ -488,7 +509,7 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
                             &mut params,
                             header,
                             String::from_utf8(std::mem::take(&mut buf)).ok()?,
-                        );
+                        )?;
                     }
                     state = State::ParamName;
                 }
@@ -513,6 +534,9 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
                         return None;
                     }
                 }
+                State::Address(_) if ch.is_ascii_control() && !ch.is_ascii_whitespace() => {
+                    return None;
+                }
                 _ => {
                     if !ch.is_ascii_whitespace() {
                         buf.push(ch);
@@ -526,7 +550,7 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
         let value = String::from_utf8(std::mem::take(&mut buf)).ok()?;
         match state {
             State::Address((header, true)) => {
-                insert_address(&mut params, header, value);
+                insert_address(&mut params, header, value)?;
                 has_addresses = true;
             }
             State::ParamName => {
@@ -549,27 +573,26 @@ fn parse_mailto(uri: &str) -> Option<MailtoMessage> {
 }
 
 #[inline(always)]
-fn insert_address(params: &mut MailtoMessage, name: HeaderName, value: String) {
-    if !params
+fn insert_address(params: &mut MailtoMessage, name: HeaderName, value: String) -> Option<()> {
+    if params
         .to
         .iter()
         .chain(params.cc.iter())
         .chain(params.bcc.iter())
         .any(|v| v.eq_ignore_ascii_case(&value))
     {
-        match name {
-            HeaderName::To => {
-                params.to.push(value);
-            }
-            HeaderName::Cc => {
-                params.cc.push(value);
-            }
-            HeaderName::Bcc => {
-                params.bcc.push(value);
-            }
-            _ => (),
-        }
+        return Some(());
     }
+    if params.to.len() + params.cc.len() + params.bcc.len() >= MAX_MAILTO_RECIPIENTS {
+        return None;
+    }
+    match name {
+        HeaderName::To => params.to.push(value),
+        HeaderName::Cc => params.cc.push(value),
+        HeaderName::Bcc => params.bcc.push(value),
+        _ => (),
+    }
+    Some(())
 }
 
 fn lookup_importance(input: &str) -> Option<Importance> {
@@ -598,3 +621,8 @@ fn hex_value(ch: u8) -> Option<u8> {
         _ => None,
     }
 }
+
+#[cfg(all(test, stalwart_tests))]
+#[rustfmt::skip]
+#[path = "../../../../../../stalwart-tests/unit/sieve/src/runtime/actions/action_notify/tests.rs"]
+mod tests;

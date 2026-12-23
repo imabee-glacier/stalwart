@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -15,9 +15,11 @@ use std::{
 
 #[derive(Default)]
 pub(crate) struct Slot {
-    pub(super) cell: OnceCell<Option<ObjStm>>,
+    pub(super) cell: OnceCell<Option<Box<ObjStm>>>,
     pub(super) busy: Cell<bool>,
 }
+
+const _: () = assert!(size_of::<Slot>() <= 24);
 
 pub(crate) struct Table<'a> {
     pub(super) entries: Cow<'a, Entries>,

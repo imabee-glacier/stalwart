@@ -22,6 +22,7 @@ interface FormProviderProps {
     recordLabel?: string;
     baseline?: unknown;
     tenantId?: string | null;
+    accountId?: string | null;
     children: ReactNode;
 }
 
@@ -32,6 +33,7 @@ export function FormProvider({
     recordLabel = '',
     baseline = null,
     tenantId = null,
+    accountId = null,
     children,
 }: FormProviderProps) {
     const idPrefix = `f${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
@@ -43,6 +45,7 @@ export function FormProvider({
         recordLabel,
         baseline,
         tenantId,
+        accountId,
     };
     const scope: FieldScope = { path: [], readOnly };
     return (

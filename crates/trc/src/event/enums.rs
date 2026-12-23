@@ -1,23 +1,19 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 // This file is auto-generated. Do not edit directly.
 
-pub const TOTAL_EVENT_COUNT: usize = 670;
-pub const TOTAL_METRIC_COUNT: usize = 399;
-
-// Identifiers of the removed POP3 protocol are permanently reserved and must not be
-// reused: events 330-347 and metrics 14, 19, 194 and 195. Stored data that still
-// references them is skipped when decoded.
+pub const TOTAL_EVENT_COUNT: usize = 693;
+pub const TOTAL_METRIC_COUNT: usize = 402;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EventType {
     Acme(AcmeEvent),
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Ai(AiEvent),
     // SPDX-SnippetEnd
@@ -52,8 +48,9 @@ pub enum EventType {
     Queue(QueueEvent),
     Registry(RegistryEvent),
     Resource(ResourceEvent),
+    Scheduling(SchedulingEvent),
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Scim(ScimEvent),
     // SPDX-SnippetEnd
@@ -98,9 +95,8 @@ pub enum AcmeEvent {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum AiEvent {
@@ -133,6 +129,7 @@ pub enum AuthEvent {
     Error = 29,
     Warning = 578,
     CredentialExpired = 260,
+    Unavailable = 674,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -148,6 +145,7 @@ pub enum CacheEvent {
     SwapMiss = 595,
     SwapWrite = 596,
     SwapError = 597,
+    SwapSkip = 671,
     SwapMetrics = 598,
     SwapFlush = 599,
 }
@@ -360,6 +358,7 @@ pub enum ImapEvent {
     DeleteMailbox = 150,
     RenameMailbox = 169,
     Enable = 151,
+    Compress = 680,
     Expunge = 153,
     Fetch = 154,
     IdleStart = 157,
@@ -462,7 +461,7 @@ pub enum LimitEvent {
     Quota = 226,
     BlobQuota = 221,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     TenantQuota = 536,
     // SPDX-SnippetEnd
@@ -654,10 +653,25 @@ pub enum ResourceEvent {
     ApplicationUnpacked = 585,
 }
 
-// SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-// SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum SchedulingEvent {
+    BookingCreated = 682,
+    BookingConfirmed = 683,
+    BookingChanged = 684,
+    BookingExpired = 685,
+    PollCreated = 691,
+    PollFinalized = 686,
+    PollChanged = 687,
+    PollResponse = 688,
+    MessageFailed = 689,
+    RequestRefused = 690,
+    VideoProviderError = 692,
+}
 
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum ScimEvent {
@@ -710,6 +724,10 @@ pub enum ServerEvent {
     Shutdown = 376,
     StartupError = 378,
     ThreadError = 379,
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    // SPDX-SnippetEnd
     RecoveryMode = 586,
     BootstrapMode = 587,
 }
@@ -856,6 +874,7 @@ pub enum SpfEvent {
 pub enum StoreEvent {
     AssertValueFailed = 488,
     FoundationdbError = 501,
+    FoundationdbClusterOpened = 672,
     MysqlError = 505,
     PostgresqlError = 510,
     RocksdbError = 512,
@@ -864,6 +883,7 @@ pub enum StoreEvent {
     ElasticsearchError = 499,
     MeilisearchError = 573,
     RedisError = 511,
+    KeepError = 670,
     S3Error = 513,
     AzureError = 542,
     FilesystemError = 500,
@@ -892,6 +912,16 @@ pub enum StoreEvent {
     BlobStorePurged = 353,
     BlobStoreRecoded = 669,
     DataStorePurged = 352,
+    DataStoreBackedUp = 673,
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    BlobMirrorDown = 675,
+    BlobMirrorUp = 676,
+    BlobMirrorTimeout = 677,
+    BlobMirrorRepair = 678,
+    BlobMirrorLost = 679,
+    // SPDX-SnippetEnd
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -916,11 +946,11 @@ pub enum TaskManagerEvent {
 #[repr(u16)]
 pub enum TelemetryEvent {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     AlertEvent = 531,
-
     AlertMessage = 349,
+    AlertError = 681,
     // SPDX-SnippetEnd
     LogError = 518,
     WebhookError = 522,
@@ -931,7 +961,7 @@ pub enum TelemetryEvent {
     EventsDropped = 601,
     MetricsCollected = 135,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     MetricsStored = 350,
     // SPDX-SnippetEnd
@@ -993,22 +1023,15 @@ pub enum MetricType {
     AcmeTokenNotFound = 33,
     AcmeError = 34,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     AiRequestTime = 333,
-
     AiInputTokens = 334,
-
     AiOutputTokens = 335,
-
     AiApiError = 332,
-
     AiRequest = 328,
-
     AiSpamVerdict = 329,
-
     AiSpamSkipped = 330,
-
     AiBreakerOpen = 331,
     // SPDX-SnippetEnd
     ArcChainInvalid = 379,
@@ -1175,7 +1198,7 @@ pub enum MetricType {
     LimitQuota = 141,
     LimitBlobQuota = 142,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     LimitTenantQuota = 143,
     // SPDX-SnippetEnd
@@ -1257,7 +1280,7 @@ pub enum MetricType {
     SearchIndexPendingContacts = 356,
     SearchIndexPendingFile = 357,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SearchIndexPendingTracing = 358,
     // SPDX-SnippetEnd
@@ -1379,6 +1402,13 @@ pub enum MetricType {
     StoreBlobRead = 309,
     StoreBlobWrite = 310,
     StoreBlobDelete = 311,
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    StoreBlobMirrorDown = 399,
+    StoreBlobMirrorTimeout = 400,
+    StoreBlobMirrorLost = 401,
+    // SPDX-SnippetEnd
     TaskManagerPending = 363,
     TaskManagerDue = 364,
     TaskManagerTaskFailed = 361,
@@ -1388,10 +1418,9 @@ pub enum MetricType {
     TaskManagerBlobNotFound = 312,
     TaskManagerMetadataNotFound = 313,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     TelemetryAlertEvent = 322,
-
     TelemetryAlertMessage = 196,
     // SPDX-SnippetEnd
     TelemetryLogError = 314,
@@ -1497,25 +1526,18 @@ pub enum Key {
     ResourceUid = 85,
     Script = 86,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Model = 87,
-
     InputTokens = 88,
-
     OutputTokens = 89,
-
     CachedTokens = 90,
-
     FinishReason = 91,
-
     Category = 92,
-
     Probability = 93,
-
     Confidence = 94,
-
     Tier = 95,
     // SPDX-SnippetEnd
     Fingerprint = 96,
+    Subject = 97,
 }

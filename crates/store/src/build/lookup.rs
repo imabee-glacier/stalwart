@@ -1,17 +1,10 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
 use crate::{LookupStores, registry::bootstrap::Bootstrap};
-#[cfg(any(
-    feature = "postgres",
-    feature = "mysql",
-    feature = "sqlite",
-    all(),
-    feature = "redis"
-))]
 use registry::schema::structs::LookupStore;
 use registry::schema::structs::StoreLookup;
 use std::collections::hash_map::Entry;
@@ -50,7 +43,7 @@ impl LookupStores {
                         .map(crate::InMemoryStore::Sql)
                 }
                 // SPDX-SnippetBegin
-                // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+                // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
                 // SPDX-License-Identifier: AGPL-3.0-only
                 LookupStore::Sharded(sharded_in_memory_store) => {
                     crate::backend::composite::sharded_lookup::ShardedInMemory::open(
@@ -71,6 +64,10 @@ impl LookupStores {
                 LookupStore::RedisSentinel(redis_sentinel_store) => {
                     crate::backend::redis::RedisStore::open_sentinel(redis_sentinel_store).await
                 }
+                #[cfg(feature = "keep")]
+                LookupStore::Keep(keep_store) => crate::backend::keep::KeepStore::open(keep_store)
+                    .await
+                    .map(crate::InMemoryStore::from),
                 _ => Err(
                     "Binary was not compiled with the selected lookup store backend".to_string(),
                 ),

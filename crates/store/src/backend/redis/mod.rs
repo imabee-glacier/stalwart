@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -53,6 +53,16 @@ pub enum RedisPool {
     Single(Pool<RedisConnectionManager>),
     Cluster(Pool<RedisClusterConnectionManager>),
     Sentinel(Pool<RedisSentinelConnectionManager>),
+}
+
+impl RedisPool {
+    pub fn connect_timeout(&self) -> std::time::Duration {
+        match self {
+            RedisPool::Single(pool) => pool.manager().timeout,
+            RedisPool::Cluster(pool) => pool.manager().timeout,
+            RedisPool::Sentinel(pool) => pool.manager().timeout,
+        }
+    }
 }
 
 impl RedisStore {

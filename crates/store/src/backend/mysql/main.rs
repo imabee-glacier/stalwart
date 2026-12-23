@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -15,8 +15,9 @@ use crate::{
 };
 use ::registry::schema::structs;
 use mysql_async::{
-    Conn, OptsBuilder, Pool, PoolConstraints, PoolOpts, SslOpts, prelude::Queryable,
+    ClientIdentity, Conn, OptsBuilder, Pool, PoolConstraints, PoolOpts, SslOpts, prelude::Queryable,
 };
+use utils::tls::TlsServerTrust;
 
 const STMT_CACHE_SIZE: usize = 64;
 const SESSION_SETUP: &str =
@@ -34,14 +35,39 @@ impl MysqlStore {
             .stmt_cache_size(STMT_CACHE_SIZE)
             .client_found_rows(true)
             .setup(vec![SESSION_SETUP])
+            .prefer_socket(false)
             .tcp_port(config.port as u16);
 
         if config.use_tls {
-            opts = opts.ssl_opts(Some(
-                SslOpts::default()
-                    .with_danger_accept_invalid_certs(config.allow_invalid_certs)
-                    .with_danger_skip_domain_validation(config.allow_invalid_certs),
-            ));
+            let material = config.tls_settings.material().await?;
+            let mut ssl_opts = SslOpts::default()
+                .with_danger_accept_invalid_certs(config.allow_invalid_certs)
+                .with_danger_skip_domain_validation(config.allow_invalid_certs);
+            if let TlsServerTrust::Custom {
+                ca_certificates,
+                revocation_lists,
+                verify_hostname,
+            } = material.trust
+            {
+                if revocation_lists.is_some() {
+                    return Err("Revocation lists are not supported for MySQL".to_string());
+                }
+                if !verify_hostname {
+                    return Err(
+                        "Disabling hostname verification is not supported for MySQL".to_string()
+                    );
+                }
+                ssl_opts = ssl_opts
+                    .with_root_certs(vec![ca_certificates.into()])
+                    .with_disable_built_in_roots(true);
+            }
+            if let Some(identity) = material.identity {
+                ssl_opts = ssl_opts.with_client_identity(Some(ClientIdentity::new(
+                    identity.certificate.into(),
+                    identity.private_key.into(),
+                )));
+            }
+            opts = opts.ssl_opts(Some(ssl_opts));
         }
 
         opts = opts.pool_opts(
@@ -56,11 +82,9 @@ impl MysqlStore {
 
         let sql = Arc::new(SqlStatements::new());
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         let mut replicas = vec![];
-
         for replica in config.read_replicas {
             replicas.push(Store::MySQL(Arc::new(MysqlStore {
                 conn_pool: Pool::new(
@@ -82,9 +106,8 @@ impl MysqlStore {
         }));
 
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
-
         if !replicas.is_empty() {
             return backend::composite::read_replica::SQLReadReplica::open(primary, replicas);
         }

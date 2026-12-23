@@ -5,16 +5,18 @@
  */
 
 import { SECRET_MASK } from '@/lib/jmapUtils';
-import type { Field, FieldType, Fields, Form, FormField, Schema, StringFormat } from '@/types/schema';
+import type { Field, FieldType, Fields, Form, FormField, ObjectVariant, Schema, StringFormat } from '@/types/schema';
 
 export interface EmbeddedVariant {
     name: string;
     label: string;
+    explanation?: string;
     schemaName?: string;
 }
 
 export interface ResolvedEmbedded {
     objectName: string;
+    schemaName: string | null;
     variants: EmbeddedVariant[] | null;
     variant: EmbeddedVariant | null;
     fields: Fields | null;
@@ -24,6 +26,7 @@ export interface ResolvedEmbedded {
 export interface EmbeddedEntry {
     formField: FormField;
     field: Field;
+    section?: string;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -36,6 +39,7 @@ export function resolveEmbedded(schema: Schema, objectName: string, value: unkno
     if (entry.type === 'single') {
         return {
             objectName,
+            schemaName: entry.schemaName,
             variants: null,
             variant: null,
             fields: schema.fields[entry.schemaName] ?? null,
@@ -47,6 +51,7 @@ export function resolveEmbedded(schema: Schema, objectName: string, value: unkno
     const schemaName = variant?.schemaName;
     return {
         objectName,
+        schemaName: schemaName ?? null,
         variants: entry.variants,
         variant,
         fields: schemaName ? (schema.fields[schemaName] ?? null) : null,
@@ -93,29 +98,57 @@ export function switchVariantValues(
     return carryOverSharedValues(from, to, current, defaults);
 }
 
-export function embeddedEntries(resolved: ResolvedEmbedded): EmbeddedEntry[] {
+export function embeddedEntries(resolved: ResolvedEmbedded, include?: (field: Field) => boolean): EmbeddedEntry[] {
     const { fields, form } = resolved;
     if (!fields) return [];
-    const entries: EmbeddedEntry[] = [];
-    const formFields = form?.sections.flatMap((s) => s.fields) ?? [];
-    if (formFields.length > 0) {
-        for (const formField of formFields) {
+    const sections = form?.sections ?? [];
+    const groups = sections.map((section) => {
+        const items: EmbeddedEntry[] = [];
+        for (const formField of section.fields) {
             const field = fields.properties[formField.name];
-            if (field) entries.push({ formField, field });
+            if (field && (!include || include(field))) items.push({ formField, field });
         }
-        return entries;
+        return { title: section.title, items };
+    });
+    const titled = groups.filter((g) => g.title && g.items.length > 0).length > 1;
+    const entries: EmbeddedEntry[] = [];
+    for (const { title, items } of groups) {
+        items.forEach((entry, i) => entries.push(titled && title && i === 0 ? { ...entry, section: title } : entry));
     }
+    if (sections.some((s) => s.fields.length > 0)) return entries;
     for (const [name, field] of Object.entries(fields.properties)) {
-        entries.push({ formField: { name, label: name }, field });
+        if (!include || include(field)) entries.push({ formField: { name, label: name }, field });
     }
     return entries;
 }
 
-export function variantLabel(schema: Schema, objectName: string, typeName: unknown): string | undefined {
+export function nestedFieldLabel(
+    schema: Schema,
+    fields: Fields | null | undefined,
+    data: Readonly<Record<string, unknown>>,
+    path: string,
+): string | undefined {
+    const [top, name] = path.split('/');
+    if (!top || !name) return undefined;
+    const type = fields && Object.hasOwn(fields.properties, top) ? fields.properties[top].type : null;
+    if (type?.type !== 'object') return undefined;
+    const resolved = resolveEmbedded(schema, type.objectName, data[top]);
+    return resolved ? embeddedEntries(resolved).find((e) => e.formField.name === name)?.formField.label : undefined;
+}
+
+export function isEditableEntry(field: Field): boolean {
+    return field.update !== 'serverSet';
+}
+
+function findVariant(schema: Schema, objectName: string, typeName: unknown): ObjectVariant | undefined {
     if (typeof typeName !== 'string') return undefined;
     const entry = schema.schemas[objectName];
     if (entry?.type !== 'multiple') return undefined;
-    return entry.variants.find((v) => v.name === typeName)?.label;
+    return entry.variants.find((v) => v.name === typeName);
+}
+
+export function variantLabel(schema: Schema, objectName: string, typeName: unknown): string | undefined {
+    return findVariant(schema, objectName, typeName)?.label;
 }
 
 export function isEmptyValue(value: unknown): boolean {
@@ -131,7 +164,7 @@ export function isMultilineFormat(format: StringFormat): boolean {
 
 const SUMMARY_MAX_LENGTH = 80;
 
-const NON_SUMMARY_FORMATS = new Set(['secret', 'secretText', 'text', 'html', 'sieve']);
+const NON_SUMMARY_FORMATS = new Set(['secret', 'secretText', 'text', 'html', 'sieve', 'image']);
 
 function isSummarisable(type: FieldType): boolean {
     switch (type.type) {
@@ -149,20 +182,27 @@ function isSummarisable(type: FieldType): boolean {
 
 export interface EmbeddedSummary {
     variantLabel?: string;
-    summary?: { name: string; value: unknown; type: FieldType | null };
+    variantExplanation?: string;
+    summary?: { name: string; value: unknown; type: FieldType | null; label?: string };
 }
 
 export function embeddedSummary(schema: Schema, objectName: string, value: unknown): EmbeddedSummary {
     if (!isRecord(value)) return {};
     const resolved = resolveEmbedded(schema, objectName, value);
-    const result: EmbeddedSummary = { variantLabel: variantLabel(schema, objectName, value['@type']) };
+    const variant = findVariant(schema, objectName, value['@type']);
+    const result: EmbeddedSummary = { variantLabel: variant?.label, variantExplanation: variant?.explanation };
 
     const candidates: NonNullable<EmbeddedSummary['summary']>[] = [];
     for (const formField of resolved?.form?.sections.flatMap((s) => s.fields) ?? []) {
         if (formField.name === '@type') continue;
         const field = resolved?.fields?.properties[formField.name];
         if (field && isSummarisable(field.type) && !isEmptyValue(value[formField.name])) {
-            candidates.push({ name: formField.name, value: value[formField.name], type: field.type });
+            candidates.push({
+                name: formField.name,
+                value: value[formField.name],
+                type: field.type,
+                label: formField.label,
+            });
         }
     }
     const pick = candidates.find((c) => c.type?.type !== 'number') ?? candidates[0];

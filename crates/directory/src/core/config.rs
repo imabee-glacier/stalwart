@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -8,16 +8,30 @@ use crate::{
     Directories, Directory, UnavailableDirectory,
     backend::{ldap::LdapDirectory, oidc::OpenIdDirectory, sql::SqlDirectory},
 };
+use registry::schema::structs::SystemSettings;
 use registry::schema::{
     prelude::ObjectType,
     structs::{self, Authentication},
 };
 use std::{collections::HashMap, sync::Arc};
 use store::registry::bootstrap::Bootstrap;
+use utils::outbound::TrustedDestinations;
 
 impl Directories {
     pub async fn build(bp: &mut Bootstrap) -> Self {
         let mut directories = HashMap::default();
+        // SPDX-SnippetBegin
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+        // SPDX-License-Identifier: AGPL-3.0-only
+        let trusted = Arc::new(TrustedDestinations::parse(
+            bp.setting_infallible::<SystemSettings>()
+                .await
+                .tenant_trusted_destinations
+                .iter()
+                .map(String::as_str),
+            |_| {},
+        ));
+        // SPDX-SnippetEnd
 
         for directory in bp.list_infallible::<structs::Directory>().await {
             let id = directory.id;
@@ -27,13 +41,15 @@ impl Directories {
                 structs::Directory::Sql(directory) => {
                     SqlDirectory::open(directory, &bp.data_store).await
                 }
-                structs::Directory::Oidc(directory) => OpenIdDirectory::open(directory).await,
+                structs::Directory::Oidc(directory) => {
+                    OpenIdDirectory::open(directory, &trusted).await
+                }
             };
 
             let directory = match result {
                 Ok(directory) => directory,
                 Err(err) => {
-                    bp.build_error(id, err.clone());
+                    bp.build_warning(id, err.clone());
                     Directory::Unavailable(UnavailableDirectory::new(directory_type, err))
                 }
             };

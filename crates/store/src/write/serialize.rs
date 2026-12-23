@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -443,6 +443,24 @@ impl Archive<ArchiveBytes> {
             bytes.len().checked_sub(U32_LEN + 1)
         } else {
             None
+        }
+    }
+
+    #[cfg(feature = "exchange")]
+    pub fn restamp_change_id(bytes: &mut [u8], change_id: u64) -> bool {
+        match bytes.split_last_mut() {
+            Some((marker, contents))
+                if *marker & (MAGIC_MARKER | VERSIONED) == MAGIC_MARKER | VERSIONED =>
+            {
+                match contents.last_chunk_mut::<U64_LEN>() {
+                    Some(stamp) => {
+                        *stamp = change_id.to_be_bytes();
+                        true
+                    }
+                    None => false,
+                }
+            }
+            _ => false,
         }
     }
 

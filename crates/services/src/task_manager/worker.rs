@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -25,14 +25,14 @@ use crate::task_manager::{
     },
 };
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 use crate::task_manager::tasks::restore_item::RestoreItemTask;
 // SPDX-SnippetEnd
 use common::{BuildServer, Inner, Server, network::ServerInstance};
 use compact_str::CompactString;
 use registry::schema::{enums::TaskType, structs::Task};
+use scheduling::tasks::{SchedulingTasks, TaskOutcome};
 use std::{any::Any, future::Future, pin::pin, sync::Arc};
 use store::{
     ValueKey,
@@ -147,7 +147,12 @@ async fn run_job(
             clear_stale_due(&server, &job, lock, AssertValue::Hash(hash)).await
         }
         Ok(Some(StoredTask { task, hash })) => {
-            let outcome = with_lease(&server, lock, execute(&server, &task, server_instance)).await;
+            let outcome = with_lease(
+                &server,
+                lock,
+                Box::pin(execute(&server, &task, server_instance)),
+            )
+            .await;
             finish(
                 &server,
                 &job,
@@ -350,14 +355,14 @@ async fn execute(server: &Server, task: &Task, server_instance: Arc<ServerInstan
                 .await
         }
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         Task::RestoreArchivedItem(task) => server.restore_item(task).await,
         // SPDX-SnippetEnd
         Task::DestroyAccount(task) => server.destroy_account(task).await,
         Task::AccountMaintenance(task) => server.account_maintenance(task).await,
         // SPDX-SnippetBegin
-        // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+        // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
         // SPDX-License-Identifier: AGPL-3.0-only
         Task::TenantMaintenance(task) => server.tenant_maintenance(task).await,
         // SPDX-SnippetEnd
@@ -371,5 +376,25 @@ async fn execute(server: &Server, task: &Task, server_instance: Arc<ServerInstan
             server.external_public_key_maintenance(task).await
         }
         Task::BlobRecode(task) => server.blob_recode(task).await,
+        Task::BookingMessage(task) => {
+            scheduling_outcome(server.booking_message(task, server_instance).await)
+        }
+        Task::BookingTimeout(task) => {
+            scheduling_outcome(server.booking_timeout(task, server_instance).await)
+        }
+        Task::PollMessage(task) => {
+            scheduling_outcome(server.poll_message(task, server_instance).await)
+        }
+    }
+}
+
+fn scheduling_outcome(result: trc::Result<TaskOutcome>) -> Outcome {
+    match result {
+        Ok(TaskOutcome::Done(next)) => Outcome::Done(next),
+        Ok(TaskOutcome::Obsolete(reason)) => Outcome::Obsolete(reason),
+        Err(err) => {
+            trc::error!(err.clone().details("Scheduling task failed"));
+            Outcome::error(&err)
+        }
     }
 }

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -35,11 +35,31 @@ pub struct PushBatch {
 
 #[derive(Debug)]
 pub enum Event {
-    Push { notification: PushNotification },
-    Update { account_id: u32 },
-    DeliverySuccess { id: Id },
-    DeliveryFailure { id: Id, failed: PushBatch },
+    Push {
+        notification: PushNotification,
+    },
+    Update {
+        account_id: u32,
+        trigger: UpdateTrigger,
+    },
+    DeliverySuccess {
+        id: Id,
+    },
+    DeliveryFailure {
+        id: Id,
+        failed: PushBatch,
+    },
+    DeliveryGone {
+        id: Id,
+    },
+    AccessChangedAll,
     Reset,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateTrigger {
+    Subscription,
+    AccessChange,
 }
 
 impl PushBatch {

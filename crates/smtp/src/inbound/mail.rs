@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -23,6 +23,8 @@ use utils::DomainPart;
 
 impl<T: SessionStream> Session<T> {
     pub async fn handle_mail_from(&mut self, from: MailFrom<Cow<'_, str>>) -> Result<(), ()> {
+        self.assert_session_access().await?;
+
         if self.data.helo_domain.is_empty()
             && (self.params.ehlo_require
                 || self.params.spf_ehlo.verify()
@@ -121,6 +123,7 @@ impl<T: SessionStream> Session<T> {
         let has_dsn = from.env_id.is_some();
         self.data.message_size = from.size;
         self.data.mail_from = SessionAddress {
+            received: address.as_str().into(),
             address,
             address_lcase,
             domain,
@@ -221,12 +224,30 @@ impl<T: SessionStream> Session<T> {
                     .unwrap_or(true) =>
             {
                 let address_lcase = self.data.mail_from.as_ref().unwrap().address_lcase.as_str();
-                if authenticated_as != address_lcase
-                    && !self
-                        .authenticated_emails()
-                        .iter()
-                        .any(|e| e == address_lcase)
-                {
+                let is_own_address = |address: &str| {
+                    authenticated_as == address
+                        || self.authenticated_emails().iter().any(|e| e == address)
+                };
+                let is_allowed = is_own_address(address_lcase)
+                    || match self
+                        .server
+                        .sub_address_base(address_lcase, self.data.session_id)
+                        .await
+                    {
+                        Ok(base) => base.is_some_and(|base| is_own_address(&base)),
+                        Err(err) => {
+                            trc::error!(
+                                err.span_id(self.data.session_id)
+                                    .caused_by(trc::location!())
+                                    .details("Failed to resolve sender sub-address.")
+                            );
+                            self.data.mail_from = None;
+                            return self
+                                .write(b"451 4.4.3 Unable to verify address at this time.\r\n")
+                                .await;
+                        }
+                    };
+                if !is_allowed {
                     trc::event!(
                         Smtp(SmtpEvent::MailFromUnauthorized),
                         SpanId = self.data.session_id,

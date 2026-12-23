@@ -5,9 +5,8 @@
  */
 
 import {
-    findFirstAccessibleLinkInLayout,
     findFirstVisibleLinkInLayout,
-    isLinkAccessible,
+    isLinkVisible,
     layoutContainsLink,
     type CanGet,
     type HasPermission,
@@ -45,15 +44,8 @@ export function sectionLandingLink(
     hasPerm?: HasPermission,
 ): string | null {
     const last = readAll()[layout.name];
-    if (
-        typeof last === 'string' &&
-        layoutContainsLink(layout, last) &&
-        isLinkAccessible(schema, last, canGet, hasPerm)
-    ) {
+    if (typeof last === 'string' && layoutContainsLink(layout, last) && isLinkVisible(schema, last, canGet, hasPerm)) {
         return last;
     }
-    return (
-        findFirstAccessibleLinkInLayout(schema, layout, canGet, hasPerm) ??
-        findFirstVisibleLinkInLayout(schema, layout, canGet, hasPerm)
-    );
+    return findFirstVisibleLinkInLayout(schema, layout, canGet, hasPerm);
 }

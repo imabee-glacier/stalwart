@@ -48,7 +48,6 @@ export function pathMatchesView(pathname: string, sectionName: string, viewName:
     // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     if (viewName === 'CustomComponent/Dashboard' && pathname.startsWith(`/${sectionName}/Dashboard/`)) return true;
-    // SPDX-SnippetEnd
     return false;
 }
 

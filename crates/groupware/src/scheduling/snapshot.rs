@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -11,12 +11,13 @@ use crate::scheduling::{
     RecurrenceId,
 };
 use ahash::AHashMap;
+use calcard::common::{DateTimeResult, PartialDateTime, timezone::Tz};
 use calcard::icalendar::{
-    ICalendar, ICalendarDuration, ICalendarParameterName, ICalendarParameterValue,
+    ICalendar, ICalendarDuration, ICalendarEntry, ICalendarParameterName, ICalendarParameterValue,
     ICalendarParticipationStatus, ICalendarProperty, ICalendarScheduleAgentValue, ICalendarValue,
     Uri,
 };
-use std::borrow::Borrow;
+use std::{borrow::Borrow, mem};
 
 pub fn itip_snapshot<'x, 'y>(
     ical: &'x ICalendar,
@@ -322,15 +323,19 @@ pub fn itip_snapshot<'x, 'y>(
                                     ItipEntryValue::Text(v.as_str())
                                 }
                                 ICalendarValue::PartialDateTime(date) => {
-                                    let tz = tz_resolver
-                                        .get_or_insert_with(|| ical.build_tz_resolver())
-                                        .resolve_or_default(tz_id);
+                                    let resolved = date.to_date_time();
+                                    let tz = match resolved.as_ref().and_then(DateTimeResult::tz) {
+                                        Some(tz) => tz,
+                                        None => tz_resolver
+                                            .get_or_insert_with(|| ical.build_tz_resolver())
+                                            .resolve_or_default(tz_id),
+                                    };
                                     ItipEntryValue::DateTime(ItipDateTime {
                                         date,
                                         tz_id,
                                         tz_code: tz.as_id(),
-                                        timestamp: date
-                                            .to_date_time_with_tz(tz)
+                                        timestamp: resolved
+                                            .and_then(|dt| dt.to_date_time_with_tz(tz))
                                             .map(|dt| dt.timestamp())
                                             .unwrap_or_else(|| {
                                                 date.to_timestamp().unwrap_or_default()
@@ -395,7 +400,7 @@ impl<'x> ItipSnapshots<'x> {
             })
     }
 
-    pub fn main_instance(&self) -> Option<&ItipSnapshot<'_>> {
+    pub fn main_instance(&self) -> Option<&ItipSnapshot<'x>> {
         self.components.get(&InstanceId::Main)
     }
 
@@ -489,7 +494,7 @@ impl<'x> ItipSnapshots<'x> {
             });
         }
         if recurrence_id.this_and_future {
-            fields.extend(master.summary_fields(&ICalendarProperty::Rrule));
+            fields.extend(master.summary_fields(&ICalendarProperty::Rrule).take(1));
         }
 
         instance
@@ -523,6 +528,34 @@ impl<'x> ItipSnapshots<'x> {
 
         fields
     }
+
+    pub fn build_reply_summary(
+        &self,
+        instance_ids: &[impl Borrow<InstanceId>],
+        include_guests: Option<&Organizer<'_>>,
+        reply: &ICalendar,
+    ) -> Vec<ItipField> {
+        let mut fields = self.build_instances_summary(instance_ids, include_guests, &[]);
+        for comment in reply
+            .components
+            .iter()
+            .filter(|component| component.component_type.is_scheduling_object())
+            .flat_map(|component| component.entries.iter())
+            .filter(|entry| entry.name == ICalendarProperty::Comment)
+            .filter_map(|entry| entry.values.first().and_then(|value| value.as_text()))
+        {
+            if !fields.iter().any(|field| {
+                field.name == ICalendarProperty::Comment
+                    && matches!(&field.value, ItipValue::Text(text) if text == comment)
+            }) {
+                fields.push(ItipField {
+                    name: ICalendarProperty::Comment,
+                    value: ItipValue::Text(comment.to_string()),
+                });
+            }
+        }
+        fields
+    }
 }
 
 const SUMMARY_IDENTITY: [ICalendarProperty; 4] = [
@@ -533,6 +566,25 @@ const SUMMARY_IDENTITY: [ICalendarProperty; 4] = [
 ];
 
 impl<'x> ItipSnapshot<'x> {
+    pub(crate) fn recurrence_entry(
+        &self,
+        recurrence_id: &RecurrenceId,
+    ) -> Option<&'x ICalendarEntry> {
+        self.comp.entries.get(usize::from(recurrence_id.entry_id))
+    }
+
+    pub(crate) fn has_known_recurrence_zone(&self, entry: &ICalendarEntry) -> bool {
+        entry
+            .values
+            .first()
+            .and_then(ICalendarValue::as_partial_date_time)
+            .is_some_and(PartialDateTime::has_zone)
+            || self
+                .recurrence_time
+                .and_then(|time| Tz::from_id(time.tz_id))
+                .is_some_and(|tz| !tz.is_floating())
+    }
+
     pub fn length(&self) -> Option<ICalendarDuration> {
         let mut start = None;
         let mut end = None;
@@ -589,7 +641,8 @@ impl<'x> ItipSnapshot<'x> {
     pub fn local_attendee(&self) -> Option<&Attendee<'_>> {
         self.attendees
             .iter()
-            .find(|attendee| attendee.email.is_local)
+            .filter(|attendee| attendee.email.is_local)
+            .min_by_key(|attendee| attendee.local_order())
     }
 
     pub fn external_attendees(&self) -> impl Iterator<Item = &Attendee<'_>> + '_ {
@@ -608,18 +661,19 @@ impl<'x> ItipSnapshot<'x> {
         skip_fields: &[ItipField],
     ) -> Vec<ItipField> {
         let mut fields = Vec::with_capacity(6);
+        let mut has_rrule = false;
 
         for entry in &self.entries {
-            if matches!(
-                entry.name,
+            let is_summary_field = match entry.name {
                 ICalendarProperty::Summary
-                    | ICalendarProperty::Description
-                    | ICalendarProperty::Dtstart
-                    | ICalendarProperty::Location
-                    | ICalendarProperty::Conference
-                    | ICalendarProperty::Rrule
-            ) && let Some(value) = entry.value.to_summary_value()
-            {
+                | ICalendarProperty::Description
+                | ICalendarProperty::Dtstart
+                | ICalendarProperty::Location
+                | ICalendarProperty::Conference => true,
+                ICalendarProperty::Rrule => !mem::replace(&mut has_rrule, true),
+                _ => false,
+            };
+            if is_summary_field && let Some(value) = entry.value.to_summary_value() {
                 fields.push(ItipField {
                     name: entry.name.clone(),
                     value,

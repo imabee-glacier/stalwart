@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file. This project adheres to [Semantic Versioning](http://semver.org/).
 
+## [1.3.2] - 2026-12-23
+
+**Synced with upstream Stalwart v1.3.2 and WebUI v2.3.1** while preserving every fork policy and hardening guarantee: zero Enterprise licensing or edition gates, permanent POP3 removal, `Http.trustedProxies`, `OAuthClient.firstParty`, strict third-party OAuth scope blocking, credential creation step-up (password + TOTP), bundled `webui/`, `get.imabee.com/install.sh` + GHCR distribution, SHA-pinned GitHub Actions, vendored `zenoh-transport`, and zero Cargo/npm vulnerabilities.
+
+**Upgrading from v1.0.4:**
+- Existing passkey credentials enrolled on `v1.0.4` (`webauthn-rs` format) are decoded transparently into upstream's native `aws-lc-rs` `PasskeyCredential` format on read.
+- Existing server branding records (storage ID 40, both upstream `v0` Enterprise and fork `v1.0.4` Branding v1) migrate cleanly to full `Branding` without activation fields.
+- Native Rust FoundationDB support is now compiled into the standard binary on all platforms; no separate `--fdb` installer flag or `stalwart-foundationdb` archive is needed.
+- Restart once with `STALWART_UPDATE_ROLE_PERMISSIONS=true` after upgrading to grant default roles any new permissions introduced in `v1.1.0`–`v1.3.2` (such as `sysPasskey*`, Exchange, Booking, and Scheduling permissions), then remove the variable.
+
+## Added
+- Upstream `v1.1.0`–`v1.3.2` features unlocked without licensing or edition checks: Exchange (EWS, ActiveSync, MAPI/Outlook), Calendar Scheduling & Booking/Polls, full `Branding` (colors, dark mode, fonts, links, translations, overrides), native `aws-lc-rs` Passkeys (`x:Passkey`), native Rust FoundationDB (`crates/fdb`), Keep in-memory store, and WebUI `v2.3.1`.
+- Transparent legacy decoding of fork `v1.0.4` `webauthn-rs` passkeys (ES256, Ed25519, RS256) in `crates/registry/src/utils/passkey.rs`.
+
+## Changed
+- Upgraded Rust toolchain target to `1.100.1`, Node.js in CI to `26` LTS, `zig` to `0.17.1`, `cargo-chef` to `0.1.79`, `sccache` to `0.22.0`, `cargo-zigbuild` to `v0.25.1`, `cargo-audit` to `0.23.0`, and all GitHub Actions to their latest release commit SHAs.
+- Runtime Docker images now run `apt-get upgrade -yq` (Debian) and `apk upgrade --no-cache` (Alpine).
+- Updated `vendor/zenoh-transport` `lz4_flex` dependency from `0.14.0` to `0.14.2`.
+- Upgraded bundled WebUI dependencies and resolved all npm advisories (0 vulnerabilities).
+
+## Fixed
+- Security: Upgraded `rsa` to `0.10.0` (upstream `v1.3.2`), clearing `RUSTSEC-2023-0071` and emptying `.cargo/audit.toml` (`ignore = []`). `cargo audit` now passes with 0 vulnerabilities, 0 ignored advisories, and 0 yanked crates.
+- Preserved fork `Property::TrustedProxies` (reassigned ID 1480 to avoid colliding with upstream's `MaxPasskeys = 1062`), `OAuthClient.firstParty`, strict unverified OAuth scope stripping, and `AppPassword`/`ApiKey` creation step-up verification.
+
 ## [1.0.4] - 2026-11-05
 
 **POP3 has been removed.** The POP3 server, its listeners, autodiscovery and DNS records, OAuth scopes and permissions are gone. Existing POP3 listeners are skipped at startup with a warning and can no longer be saved; switch mail clients to IMAP or JMAP before upgrading.

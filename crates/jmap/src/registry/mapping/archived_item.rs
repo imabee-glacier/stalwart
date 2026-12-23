@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -104,7 +104,7 @@ pub(crate) async fn archived_item_set(
         {
             let revision = item.revision;
             if let Some(archived_until) = archived_until
-                && status != ArchivedItemStatus::Archived
+                && status == ArchivedItemStatus::Archived
             {
                 // Update archivedUntil
                 let mut item = ArchivedItem::from(item);
@@ -113,9 +113,24 @@ pub(crate) async fn archived_item_set(
                 if old_archived_until != archived_until {
                     item.set_archived_until(archived_until);
                     let blob_hash = item.blob_id().hash.clone();
+                    let account_id = item.account_id().document_id();
+                    let size = set
+                        .server
+                        .store()
+                        .blob_link_size(
+                            &blob_hash,
+                            BlobClass::Reserved {
+                                account_id,
+                                expires: old_archived_until.timestamp() as u64,
+                            },
+                        )
+                        .await
+                        .caused_by(trc::location!())?
+                        .or(item.size())
+                        .unwrap_or_default();
 
                     batch
-                        .with_account_id(item.account_id().document_id())
+                        .with_account_id(account_id)
                         .assert_value(
                             ValueClass::Registry(RegistryClass::Item { object_id, item_id }),
                             AssertValue::Hash(revision),
@@ -133,9 +148,10 @@ pub(crate) async fn archived_item_set(
                                     until: archived_until.timestamp() as u64,
                                 },
                             },
-                            BlobLinkValue::new(item.size().unwrap_or_default()).with_object_id(
-                                ObjectId::new(ObjectType::ArchivedItem, item_id.into()),
-                            ),
+                            BlobLinkValue::new(size).with_object_id(ObjectId::new(
+                                ObjectType::ArchivedItem,
+                                item_id.into(),
+                            )),
                         )
                         .set(
                             ValueClass::Registry(RegistryClass::Item { object_id, item_id }),
@@ -144,8 +160,24 @@ pub(crate) async fn archived_item_set(
                 }
             } else {
                 // Schedule restore task
-                let item = ArchivedItem::from(item);
+                let mut item = ArchivedItem::from(item);
                 let account_id = item.account_id();
+
+                if set
+                    .server
+                    .registry()
+                    .get_fresh(ObjectId::new(ObjectType::Account, account_id))
+                    .await
+                    .caused_by(trc::location!())?
+                    .is_none()
+                {
+                    set.response.not_updated.append(
+                        id,
+                        SetError::forbidden()
+                            .with_description("The account no longer exists, recover it first"),
+                    );
+                    continue;
+                }
 
                 batch
                     .assert_value(
@@ -168,6 +200,7 @@ pub(crate) async fn archived_item_set(
                         archived_until: item.archived_until(),
                         blob_id: item.blob_id().clone(),
                         created_at: item.created_at(),
+                        name: item.take_restore_name(),
                         status: TaskStatus::now(),
                     }));
             }

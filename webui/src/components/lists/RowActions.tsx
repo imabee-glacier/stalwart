@@ -61,7 +61,6 @@ export function RowActions({ actions, label, hrefFor, onMutation, disabled = fal
                             </DropdownMenuItem>
                         );
                     }
-
                     const href = hrefFor(entry);
                     if (!href) return null;
                     return (

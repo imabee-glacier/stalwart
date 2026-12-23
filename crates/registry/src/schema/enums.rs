@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -12,6 +12,7 @@ pub enum AccountType {
     #[default]
     User = 0,
     Group = 1,
+    Resource = 2,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -52,9 +53,8 @@ pub enum ActionType {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum AiModelType {
@@ -90,10 +90,19 @@ pub enum AiReasoning {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
-pub enum AlertEmailType {
+pub enum AlertChannelType {
     #[default]
     Disabled = 0,
-    Enabled = 1,
+    Email = 1,
+    Sms = 2,
+    Telegram = 3,
+    Matrix = 4,
+    Webhook = 5,
+    Ntfy = 6,
+    Gotify = 7,
+    PagerDuty = 8,
+    WhatsApp = 9,
+    Slack = 10,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -102,6 +111,27 @@ pub enum AlertEventType {
     #[default]
     Disabled = 0,
     Enabled = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum AlertSeverity {
+    #[default]
+    Info = 0,
+    Warning = 1,
+    Error = 2,
+    Critical = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum AlertWebhookFormat {
+    #[default]
+    Slack = 0,
+    Discord = 1,
+    Teams = 2,
+    GoogleChat = 3,
+    Json = 4,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -201,10 +231,27 @@ pub enum AzureEnvironment {
     UsGovernment = 2,
 }
 
-// SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-// SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BackupTargetType {
+    #[default]
+    Disabled = 0,
+    FileSystem = 1,
+    S3 = 2,
+}
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BackupVerifyMode {
+    #[default]
+    None = 0,
+    Size = 1,
+    Full = 2,
+}
+
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum BlobStoreBaseType {
@@ -224,7 +271,7 @@ pub enum BlobStoreType {
     #[default]
     Default = 0,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Sharded = 1,
     // SPDX-SnippetEnd
@@ -234,6 +281,11 @@ pub enum BlobStoreType {
     FoundationDb = 5,
     PostgreSql = 6,
     MySql = 7,
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    Mirrored = 8,
+    // SPDX-SnippetEnd
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -243,7 +295,6 @@ pub enum BlobSwapStoreType {
     Default = 0,
     S3 = 1,
     Azure = 2,
-    FileSystem = 3,
     FoundationDb = 4,
     PostgreSql = 5,
     MySql = 6,
@@ -263,12 +314,234 @@ pub enum BlockReason {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum BookingActor {
+    #[default]
+    Booker = 0,
+    Host = 1,
+    Admin = 2,
+    System = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingAudience {
+    #[default]
+    Anyone = 0,
+    SignedIn = 1,
+    Organization = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingCancelReason {
+    #[default]
+    ScheduleConflict = 0,
+    NotNeeded = 1,
+    WentElsewhere = 2,
+    Other = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingEmailVerification {
+    #[default]
+    Off = 0,
+    Code = 1,
+    Link = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingHistoryAction {
+    #[default]
+    Created = 0,
+    Verified = 1,
+    Approved = 2,
+    Declined = 3,
+    Rescheduled = 4,
+    Reassigned = 5,
+    RescheduleRequested = 6,
+    Cancelled = 7,
+    Expired = 8,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingHostRole {
+    #[default]
+    Required = 0,
+    Optional = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingHostStatus {
+    #[default]
+    Pending = 0,
+    Accepted = 1,
+    Declined = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingInvitationMode {
+    #[default]
+    Invitation = 0,
+    Email = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingKindType {
+    #[default]
+    OneOnOne = 0,
+    Group = 1,
+    Collective = 2,
+    RoundRobin = 3,
+    Resource = 4,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingLocationType {
+    #[default]
+    InPerson = 0,
+    AttendeeAddress = 1,
+    PhoneHostCalls = 2,
+    PhoneBookerCalls = 3,
+    Video = 4,
+    Custom = 5,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingReasonMode {
+    #[default]
+    Hidden = 0,
+    Optional = 1,
+    Required = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingRecipient {
+    #[default]
+    Booker = 0,
+    Guests = 1,
+    Hosts = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingSection {
+    #[default]
+    Details = 0,
+    Durations = 1,
+    Availability = 2,
+    Locations = 3,
+    Form = 4,
+    Confirmation = 5,
+    Changes = 6,
+    Reminders = 7,
+    Retention = 8,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingStatus {
+    #[default]
+    AwaitingVerification = 0,
+    AwaitingApproval = 1,
+    Confirmed = 2,
+    RescheduleRequested = 3,
+    Declined = 4,
+    Cancelled = 5,
+    Expired = 6,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BookingVisibility {
+    #[default]
+    Listed = 0,
+    Unlisted = 1,
+}
+
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BrandColorScheme {
+    #[default]
+    Auto = 0,
+    Light = 1,
+    Dark = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BrandCorners {
+    #[default]
+    Rounded = 0,
+    Sharp = 1,
+    Pill = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BrandField {
+    #[default]
+    DisplayName = 0,
+    Logo = 1,
+    LogoDark = 2,
+    Icon = 3,
+    AccentColor = 4,
+    AccentColorDark = 5,
+    Font = 6,
+    Corners = 7,
+    ColorScheme = 8,
+    FooterText = 9,
+    Links = 10,
+    CookieNotice = 11,
+    HidePoweredBy = 12,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BrandFieldAccess {
+    #[default]
+    Admins = 0,
+    Locked = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum BrandFont {
+    #[default]
+    System = 0,
+    Inter = 1,
+    PlusJakartaSans = 2,
+}
+
+// SPDX-SnippetEnd
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum CacheSwapType {
     #[default]
     Disabled = 0,
     LocalFile = 1,
-    Redis = 2,
+    InMemory = 2,
     BlobStore = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum CaptchaMode {
+    #[default]
+    Adaptive = 0,
+    Always = 1,
+    Disabled = 2,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -344,6 +617,15 @@ pub enum CompressionAlgo {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum ConferenceSettingType {
+    #[default]
+    Default = 0,
+    Provider = 1,
+    Link = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum CoordinatorType {
     #[default]
     Disabled = 0,
@@ -354,6 +636,7 @@ pub enum CoordinatorType {
     Redis = 5,
     RedisCluster = 6,
     RedisSentinel = 7,
+    Keep = 8,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -496,6 +779,15 @@ pub enum DkimRotationStage {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum DkimRsaKeySize {
+    #[default]
+    Rsa2048 = 0,
+    Rsa3072 = 1,
+    Rsa4096 = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum DkimSignatureType {
     #[default]
     Dkim1Ed25519Sha256 = 0,
@@ -613,6 +905,7 @@ pub enum DnsRecordType {
     AutoConfig = 9,
     AutoConfigLegacy = 10,
     AutoDiscover = 11,
+    Dkim2Policy = 12,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -806,6 +1099,16 @@ pub enum EventPolicy {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum EwsVersion {
+    #[default]
+    Exchange2010Sp2 = 0,
+    Exchange2013 = 1,
+    Exchange2013Sp1 = 2,
+    Exchange2016 = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum ExpressionConstant {
     #[default]
     Relaxed = 0,
@@ -953,6 +1256,52 @@ pub enum FailureReportingOption {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum FormQuestionKind {
+    #[default]
+    ShortText = 0,
+    LongText = 1,
+    SingleChoice = 2,
+    MultipleChoice = 3,
+    Dropdown = 4,
+    Checkbox = 5,
+    Number = 6,
+    Date = 7,
+    Phone = 8,
+    Email = 9,
+    Url = 10,
+    Address = 11,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum FoundationDbClusterType {
+    #[default]
+    File = 0,
+    Manual = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum FoundationDbProtocol {
+    #[default]
+    Negotiate = 0,
+    V71 = 1,
+    V72 = 2,
+    V73 = 3,
+    V74 = 4,
+    V80 = 5,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum FoundationDbTlsType {
+    #[default]
+    Default = 0,
+    Manual = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum HeaderProtection {
     #[default]
     None = 0,
@@ -978,8 +1327,15 @@ pub enum HttpLookupFormatType {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum HttpSmsEncoding {
+    #[default]
+    Form = 0,
+    Json = 1,
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
@@ -997,13 +1353,25 @@ pub enum InMemoryStoreType {
     #[default]
     Default = 0,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Sharded = 1,
     // SPDX-SnippetEnd
     Redis = 2,
     RedisCluster = 3,
     RedisSentinel = 4,
+    Keep = 5,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum InMemorySwapStoreType {
+    #[default]
+    Default = 0,
+    Redis = 1,
+    RedisCluster = 2,
+    RedisSentinel = 3,
+    Keep = 4,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -1018,7 +1386,7 @@ pub enum IndexStatusType {
 #[repr(u16)]
 pub enum IndexType {
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     #[default]
     Telemetry = 0,
@@ -1060,6 +1428,23 @@ pub enum JwtSignatureAlgorithm {
     Hs256 = 8,
     Hs384 = 9,
     Hs512 = 10,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum KeepStreamMode {
+    #[default]
+    Everywhere = 0,
+    Owner = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum KeepTlsType {
+    #[default]
+    Disabled = 0,
+    RawPublicKeys = 1,
+    Authority = 2,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -1440,13 +1825,115 @@ pub enum LookupStoreType {
     MySql = 1,
     Sqlite = 2,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     Sharded = 3,
     // SPDX-SnippetEnd
     Redis = 4,
     RedisCluster = 5,
     RedisSentinel = 6,
+    Keep = 7,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MailRuleAddressOperator {
+    #[default]
+    Is = 0,
+    Contains = 1,
+    Domain = 2,
+    Matches = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MailRuleConditionType {
+    #[default]
+    From = 0,
+    To = 1,
+    Cc = 2,
+    ToOrCc = 3,
+    SentToMe = 4,
+    Subject = 5,
+    Body = 6,
+    Header = 7,
+    SizeOver = 8,
+    SizeUnder = 9,
+    HasAttachment = 10,
+    Importance = 11,
+    Sensitivity = 12,
+    MessageType = 13,
+    HeaderExists = 14,
+    AttachmentName = 15,
+    AttachmentType = 16,
+    MailingList = 17,
+    RecipientAddress = 18,
+    RecipientDetail = 19,
+    SpamScore = 20,
+    SubjectOrBody = 21,
+    ReceivedAfter = 22,
+    ReceivedBefore = 23,
+    Schedule = 24,
+    PrivateEvent = 25,
+    Keyword = 26,
+    AnyKeyword = 27,
+    Flagged = 28,
+    IsAway = 29,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MailRuleImportanceLevel {
+    #[default]
+    Low = 0,
+    Normal = 1,
+    High = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MailRuleMessageKind {
+    #[default]
+    MeetingRequest = 0,
+    MeetingResponse = 1,
+    MeetingCancellation = 2,
+    NonDeliveryReport = 3,
+    ReadReceipt = 4,
+    AutomaticReply = 5,
+    Signed = 6,
+    Encrypted = 7,
+    AutomaticForward = 8,
+    Voicemail = 9,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MailRuleSensitivityLevel {
+    #[default]
+    Normal = 0,
+    Personal = 1,
+    Private = 2,
+    Confidential = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MailRuleSentToMePlacement {
+    #[default]
+    To = 0,
+    Cc = 1,
+    ToOrCc = 2,
+    NotTo = 3,
+    OnlyTo = 4,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MailRuleTextOperator {
+    #[default]
+    Contains = 0,
+    Is = 1,
+    Matches = 2,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -1461,6 +1948,22 @@ pub enum MessageFlag {
     Autogenerated = 5,
 }
 
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MessagingGatewayType {
+    #[default]
+    Twilio = 0,
+    Http = 1,
+    Telegram = 2,
+    Matrix = 3,
+    WhatsApp = 4,
+    Slack = 5,
+}
+
+// SPDX-SnippetEnd
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum MetadataDataType {
@@ -1476,9 +1979,8 @@ pub enum MetadataDataType {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum MetricType {
@@ -1507,9 +2009,8 @@ pub enum MetricsPrometheusType {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum MetricsStoreType {
@@ -1618,6 +2119,16 @@ pub enum MtaQueueQuotaKey {
     SenderDomain = 1,
     Rcpt = 2,
     RcptDomain = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum MtaRelayAuthType {
+    #[default]
+    None = 0,
+    Basic = 1,
+    OAuthToken = 2,
+    OAuthClient = 3,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -1742,6 +2253,27 @@ pub enum OvhEndpoint {
     SoyoustartCa = 5,
 }
 
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PagerDutyRegion {
+    #[default]
+    Us = 0,
+    Eu = 1,
+}
+
+// SPDX-SnippetEnd
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PasskeyAlgorithm {
+    #[default]
+    Es256 = 0,
+    Ed25519 = 1,
+    Rs256 = 2,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum PasswordHashAlgorithm {
@@ -1770,7 +2302,7 @@ pub enum Permission {
     Authenticate = 0,
     AuthenticateWithAlias = 1,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     InteractAi = 2,
     // SPDX-SnippetEnd
@@ -1783,6 +2315,10 @@ pub enum Permission {
     CalendarAlarmsSend = 9,
     CalendarSchedulingSend = 10,
     CalendarSchedulingReceive = 11,
+    CalendarBookingPublish = 691,
+    CalendarBookingManageTemplates = 692,
+    CalendarPollPublicLink = 693,
+    CalendarPollInvite = 694,
     JmapPushSubscriptionGet = 12,
     JmapPushSubscriptionCreate = 13,
     JmapPushSubscriptionUpdate = 14,
@@ -1990,15 +2526,14 @@ pub enum Permission {
     DavCalMultiGet = 216,
     DavCalFreeBusyQuery = 217,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     LiveTracing = 218,
-
     LiveMetrics = 219,
     // SPDX-SnippetEnd
     LiveDeliveryTest = 220,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     ScimAccess = 221,
     // SPDX-SnippetEnd
@@ -2031,26 +2566,17 @@ pub enum Permission {
     SysAddressBookGet = 248,
     SysAddressBookUpdate = 249,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysAiModelGet = 250,
-
     SysAiModelCreate = 251,
-
     SysAiModelUpdate = 252,
-
     SysAiModelDestroy = 253,
-
     SysAiModelQuery = 254,
-
     SysAlertGet = 255,
-
     SysAlertCreate = 256,
-
     SysAlertUpdate = 257,
-
     SysAlertDestroy = 258,
-
     SysAlertQuery = 259,
     // SPDX-SnippetEnd
     SysAllowedIpGet = 260,
@@ -2074,14 +2600,11 @@ pub enum Permission {
     SysApplicationDestroy = 278,
     SysApplicationQuery = 279,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysArchivedItemGet = 280,
-
     SysArchivedItemUpdate = 281,
-
     SysArchivedItemDestroy = 282,
-
     SysArchivedItemQuery = 283,
     // SPDX-SnippetEnd
     SysArfExternalReportGet = 284,
@@ -2098,8 +2621,28 @@ pub enum Permission {
     SysBlockedIpUpdate = 295,
     SysBlockedIpDestroy = 296,
     SysBlockedIpQuery = 297,
+    SysBlockedSenderGet = 667,
+    SysBlockedSenderCreate = 668,
+    SysBlockedSenderDestroy = 669,
+    SysBlockedSenderQuery = 670,
+    SysBookingGet = 695,
+    SysBookingCreate = 696,
+    SysBookingUpdate = 697,
+    SysBookingDestroy = 698,
+    SysBookingQuery = 699,
+    SysBookingPageGet = 700,
+    SysBookingPageCreate = 701,
+    SysBookingPageUpdate = 702,
+    SysBookingPageDestroy = 703,
+    SysBookingPageQuery = 704,
+    SysBookingProfileGet = 705,
+    SysBookingProfileUpdate = 706,
+    SysBookingSlotGet = 730,
+    SysBookingSlotQuery = 731,
     SysBootstrapGet = 298,
     SysBootstrapUpdate = 299,
+    SysBrandingGet = 684,
+    SysBrandingUpdate = 685,
     SysCacheGet = 300,
     SysCacheUpdate = 301,
     SysCalendarGet = 302,
@@ -2108,6 +2651,8 @@ pub enum Permission {
     SysCalendarAlarmUpdate = 305,
     SysCalendarSchedulingGet = 306,
     SysCalendarSchedulingUpdate = 307,
+    SysCalendarSettingsGet = 671,
+    SysCalendarSettingsUpdate = 672,
     SysCertificateGet = 308,
     SysCertificateCreate = 309,
     SysCertificateUpdate = 310,
@@ -2166,17 +2711,18 @@ pub enum Permission {
     SysEncryptionGet = 643,
     SysEncryptionUpdate = 644,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
-    SysBrandingGet = 363,
-
-    SysBrandingUpdate = 364,
+    RetiredEnterpriseGet = 363,
+    RetiredEnterpriseUpdate = 364,
     // SPDX-SnippetEnd
     SysEventTracingLevelGet = 365,
     SysEventTracingLevelCreate = 366,
     SysEventTracingLevelUpdate = 367,
     SysEventTracingLevelDestroy = 368,
     SysEventTracingLevelQuery = 369,
+    SysExchangeGet = 673,
+    SysExchangeUpdate = 674,
     SysExternalPublicKeyGet = 645,
     SysExternalPublicKeyCreate = 646,
     SysExternalPublicKeyUpdate = 647,
@@ -2204,24 +2750,21 @@ pub enum Permission {
     SysJmapUpdate = 389,
     SysLogGet = 390,
     SysLogQuery = 391,
+    SysMailRuleGet = 675,
+    SysMailRuleCreate = 676,
+    SysMailRuleUpdate = 677,
+    SysMailRuleDestroy = 678,
+    SysMailRuleQuery = 679,
     SysMailingListGet = 392,
     SysMailingListCreate = 393,
     SysMailingListUpdate = 394,
     SysMailingListDestroy = 395,
     SysMailingListQuery = 396,
-    // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-    // SPDX-License-Identifier: AGPL-3.0-only
     SysMaskedEmailGet = 397,
-
     SysMaskedEmailCreate = 398,
-
     SysMaskedEmailUpdate = 399,
-
     SysMaskedEmailDestroy = 400,
-
     SysMaskedEmailQuery = 401,
-    // SPDX-SnippetEnd
     SysMemoryLookupKeyGet = 402,
     SysMemoryLookupKeyCreate = 403,
     SysMemoryLookupKeyUpdate = 404,
@@ -2232,22 +2775,29 @@ pub enum Permission {
     SysMemoryLookupKeyValueUpdate = 409,
     SysMemoryLookupKeyValueDestroy = 410,
     SysMemoryLookupKeyValueQuery = 411,
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    SysMessagingGatewayGet = 686,
+    SysMessagingGatewayCreate = 687,
+    SysMessagingGatewayUpdate = 688,
+    SysMessagingGatewayDestroy = 689,
+    SysMessagingGatewayQuery = 690,
+    // SPDX-SnippetEnd
     SysMetadataGet = 412,
     SysMetadataUpdate = 413,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysMetricGet = 414,
-
     SysMetricQuery = 415,
     // SPDX-SnippetEnd
     SysMetricsGet = 416,
     SysMetricsUpdate = 417,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysMetricsStoreGet = 418,
-
     SysMetricsStoreUpdate = 419,
     // SPDX-SnippetEnd
     SysMtaConnectionStrategyGet = 420,
@@ -2335,11 +2885,31 @@ pub enum Permission {
     SysOAuthGrantQuery = 502,
     SysOidcProviderGet = 503,
     SysOidcProviderUpdate = 504,
+    SysPasskeyGet = 662,
+    SysPasskeyCreate = 663,
+    SysPasskeyUpdate = 664,
+    SysPasskeyDestroy = 665,
+    SysPasskeyQuery = 666,
+    SysPollGet = 707,
+    SysPollCreate = 708,
+    SysPollUpdate = 709,
+    SysPollDestroy = 710,
+    SysPollQuery = 711,
+    SysPollResponseGet = 712,
+    SysPollResponseCreate = 713,
+    SysPollResponseUpdate = 714,
+    SysPollResponseDestroy = 715,
+    SysPollResponseQuery = 716,
     SysPublicKeyGet = 505,
     SysPublicKeyCreate = 506,
     SysPublicKeyUpdate = 507,
     SysPublicKeyDestroy = 508,
     SysPublicKeyQuery = 509,
+    SysPublicOptOutGet = 717,
+    SysPublicOptOutCreate = 718,
+    SysPublicOptOutUpdate = 719,
+    SysPublicOptOutDestroy = 720,
+    SysPublicOptOutQuery = 721,
     SysQueuedMessageGet = 510,
     SysQueuedMessageUpdate = 511,
     SysQueuedMessageDestroy = 512,
@@ -2351,6 +2921,10 @@ pub enum Permission {
     SysRoleUpdate = 518,
     SysRoleDestroy = 519,
     SysRoleQuery = 520,
+    SysSafeSenderGet = 680,
+    SysSafeSenderCreate = 681,
+    SysSafeSenderDestroy = 682,
+    SysSafeSenderQuery = 683,
     SysSearchGet = 521,
     SysSearchUpdate = 522,
     SysSearchStoreGet = 523,
@@ -2381,10 +2955,9 @@ pub enum Permission {
     SysSmimeTrustAnchorDestroy = 653,
     SysSmimeTrustAnchorQuery = 654,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysSpamAiGet = 545,
-
     SysSpamAiUpdate = 546,
     // SPDX-SnippetEnd
     SysSpamClassifierGet = 547,
@@ -2440,14 +3013,14 @@ pub enum Permission {
     TaskDmarcReport = 592,
     TaskTlsReport = 593,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     TaskRestoreArchivedItem = 594,
     // SPDX-SnippetEnd
     TaskDestroyAccount = 595,
     TaskAccountMaintenance = 596,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     TaskTenantMaintenance = 597,
     // SPDX-SnippetEnd
@@ -2461,6 +3034,9 @@ pub enum Permission {
     TaskTlsReportWindow = 605,
     TaskExternalPublicKeyMaintenance = 655,
     TaskBlobRecode = 661,
+    TaskBookingMessage = 722,
+    TaskBookingTimeout = 723,
+    TaskPollMessage = 724,
     SysTaskGet = 606,
     SysTaskCreate = 607,
     SysTaskUpdate = 608,
@@ -2469,16 +3045,12 @@ pub enum Permission {
     SysTaskManagerGet = 611,
     SysTaskManagerUpdate = 612,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysTenantGet = 613,
-
     SysTenantCreate = 614,
-
     SysTenantUpdate = 615,
-
     SysTenantDestroy = 616,
-
     SysTenantQuery = 617,
     // SPDX-SnippetEnd
     SysTlsExternalReportGet = 618,
@@ -2491,10 +3063,9 @@ pub enum Permission {
     SysTlsReportSettingsGet = 625,
     SysTlsReportSettingsUpdate = 626,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysTraceGet = 627,
-
     SysTraceQuery = 628,
     // SPDX-SnippetEnd
     SysTracerGet = 629,
@@ -2503,12 +3074,16 @@ pub enum Permission {
     SysTracerDestroy = 632,
     SysTracerQuery = 633,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     SysTracingStoreGet = 634,
-
     SysTracingStoreUpdate = 635,
     // SPDX-SnippetEnd
+    SysVideoProviderGet = 725,
+    SysVideoProviderCreate = 726,
+    SysVideoProviderUpdate = 727,
+    SysVideoProviderDestroy = 728,
+    SysVideoProviderQuery = 729,
     SysWebDavGet = 636,
     SysWebDavUpdate = 637,
     SysWebHookGet = 638,
@@ -2534,6 +3109,134 @@ pub enum PolicyEnforcement {
     Enforce = 0,
     Testing = 1,
     Disable = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollActivityAction {
+    #[default]
+    Created = 0,
+    OptionAdded = 1,
+    OptionChanged = 2,
+    OptionRemoved = 3,
+    SettingsChanged = 4,
+    Invited = 5,
+    Reminded = 6,
+    ResponseDeleted = 7,
+    Closed = 8,
+    Reopened = 9,
+    Finalized = 10,
+    Cancelled = 11,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollAnswer {
+    #[default]
+    No = 0,
+    IfNeedBe = 1,
+    Yes = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollAutoFinalize {
+    #[default]
+    Off = 0,
+    AllResponded = 1,
+    AtDeadline = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollCloseReason {
+    #[default]
+    Manual = 0,
+    Deadline = 1,
+    Past = 2,
+    Consensus = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollEditPolicy {
+    #[default]
+    Own = 0,
+    None = 1,
+    Any = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollEmailMode {
+    #[default]
+    Required = 0,
+    Optional = 1,
+    Off = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollKindType {
+    #[default]
+    Times = 0,
+    Grid = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollNotifyMode {
+    #[default]
+    Each = 0,
+    Digest = 1,
+    Off = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollOptionTimeType {
+    #[default]
+    Slot = 0,
+    AllDay = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollParticipation {
+    #[default]
+    OpenLink = 0,
+    InvitedOnly = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollResponseSource {
+    #[default]
+    Invited = 0,
+    OpenLink = 1,
+    Organizer = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollResponseStatus {
+    #[default]
+    Invited = 0,
+    Opened = 1,
+    Responded = 2,
+    Declined = 3,
+    Pending = 4,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PollStatus {
+    #[default]
+    Open = 0,
+    Closed = 1,
+    Scheduled = 2,
+    Cancelled = 3,
+    Archived = 4,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -2589,10 +3292,35 @@ pub enum PublicKeyWarning {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum PublicLinkKind {
+    #[default]
+    Privacy = 0,
+    Imprint = 1,
+    Terms = 2,
+    Accessibility = 3,
+    Cookies = 4,
+    Support = 5,
+    Contact = 6,
+    Abuse = 7,
+    Other = 8,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum PublicStringOptionalType {
     #[default]
     None = 0,
     Value = 1,
+    EnvironmentVariable = 2,
+    File = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum PublicTextOptionalType {
+    #[default]
+    None = 0,
+    Text = 1,
     EnvironmentVariable = 2,
     File = 3,
 }
@@ -2642,12 +3370,18 @@ pub enum RedisProtocol {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
-pub enum RedisSwapStoreType {
+pub enum ResourceBookingType {
     #[default]
-    Default = 0,
-    Redis = 1,
-    RedisCluster = 2,
-    RedisSentinel = 3,
+    Automatic = 0,
+    Manual = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum ResourceKind {
+    #[default]
+    Room = 0,
+    Equipment = 1,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -2908,9 +3642,8 @@ pub enum SmimeCipher {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum SpamAiLearnType {
@@ -2957,7 +3690,7 @@ pub enum SpamClassifierModelType {
 pub enum SpamClassifyParameters {
     #[default]
     Bit7 = 0,
-    Bit8Mime8BitMIMEMessageContent = 1,
+    Bit8Mime = 1,
     BinaryMime = 2,
     SmtpUtf8 = 3,
 }
@@ -3083,15 +3816,14 @@ pub enum StorageQuota {
     MaxContactCards = 11,
     MaxFiles = 12,
     MaxFolders = 13,
-    // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
-    // SPDX-License-Identifier: AGPL-3.0-only
     MaxMaskedAddresses = 14,
-    // SPDX-SnippetEnd
     MaxAppPasswords = 15,
     MaxApiKeys = 16,
     MaxPublicKeys = 17,
     MaxDiskQuota = 18,
+    MaxPasskeys = 19,
+    MaxBookingPages = 20,
+    MaxPolls = 21,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -3143,6 +3875,29 @@ pub enum TaskBlobRecodeEncryptionType {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum TaskBookingTimeoutKind {
+    #[default]
+    Verification = 0,
+    Approval = 1,
+    Reschedule = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum TaskPollAction {
+    #[default]
+    Reminder = 0,
+    Digest = 1,
+    Deadline = 2,
+    AutoClose = 3,
+    Archive = 4,
+    PendingVoteExpiry = 5,
+    RemoveHolds = 6,
+    VoteNotice = 7,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum TaskRetryStrategyType {
     #[default]
     ExponentialBackoff = 0,
@@ -3176,7 +3931,7 @@ pub enum TaskStoreMaintenanceType {
     #[default]
     ReindexAccounts = 0,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     ReindexTelemetry = 1,
     // SPDX-SnippetEnd
@@ -3186,7 +3941,7 @@ pub enum TaskStoreMaintenanceType {
     ResetRateLimiters = 5,
     ResetUserQuotas = 6,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     ResetTenantQuotas = 7,
     // SPDX-SnippetEnd
@@ -3196,12 +3951,17 @@ pub enum TaskStoreMaintenanceType {
     RemoveLockTask = 11,
     RemoveLockDav = 12,
     RemoveGreylist = 13,
+    Backup = 14,
+    // SPDX-SnippetBegin
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+    // SPDX-License-Identifier: AGPL-3.0-only
+    RepairBlobMirror = 15,
+    // SPDX-SnippetEnd
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum TaskTenantMaintenanceType {
@@ -3221,14 +3981,14 @@ pub enum TaskType {
     DmarcReport = 4,
     TlsReport = 5,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     RestoreArchivedItem = 6,
     // SPDX-SnippetEnd
     DestroyAccount = 7,
     AccountMaintenance = 8,
     // SPDX-SnippetBegin
-    // SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+    // SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
     // SPDX-License-Identifier: AGPL-3.0-only
     TenantMaintenance = 9,
     // SPDX-SnippetEnd
@@ -3242,12 +4002,14 @@ pub enum TaskType {
     TlsReportWindow = 17,
     ExternalPublicKeyMaintenance = 18,
     BlobRecode = 19,
+    BookingMessage = 20,
+    BookingTimeout = 21,
+    PollMessage = 22,
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum TenantStorageQuota {
@@ -3263,6 +4025,7 @@ pub enum TenantStorageQuota {
     MaxDirectories = 8,
     MaxAcmeProviders = 9,
     MaxDiskQuota = 10,
+    MaxVideoProviders = 11,
 }
 
 // SPDX-SnippetEnd
@@ -3887,6 +4650,22 @@ pub enum TlsCipherSuite {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
+pub enum TlsClientAuthType {
+    #[default]
+    Disabled = 0,
+    Required = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum TlsClientSettingsType {
+    #[default]
+    Default = 0,
+    Custom = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
 pub enum TlsPolicyType {
     #[default]
     Tlsa = 0,
@@ -3922,9 +4701,8 @@ pub enum TlsVersion {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum TraceValueType {
@@ -3978,9 +4756,8 @@ pub enum TracingLevelOpt {
 }
 
 // SPDX-SnippetBegin
-// SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
 // SPDX-License-Identifier: AGPL-3.0-only
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum TracingStoreType {
@@ -4009,6 +4786,18 @@ pub enum TsigAlgorithm {
     HmacSha512256 = 9,
 }
 
+// SPDX-SnippetBegin
+// SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
+// SPDX-License-Identifier: AGPL-3.0-only
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum TwilioWhatsAppType {
+    #[default]
+    Disabled = 0,
+    Enabled = 1,
+}
+
+// SPDX-SnippetEnd
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum UserRolesType {
@@ -4024,6 +4813,84 @@ pub enum VCardVersion {
     #[default]
     V4 = 0,
     V3 = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum VideoChecksumAlgorithm {
+    #[default]
+    Sha1 = 0,
+    Sha256 = 1,
+    Sha384 = 2,
+    Sha512 = 3,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum VideoGaleneKeyType {
+    #[default]
+    Hs256 = 0,
+    Es256 = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum VideoGuestPolicy {
+    #[default]
+    AlwaysAccept = 0,
+    AskModerator = 1,
+    AlwaysDeny = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum VideoJitsiAuthType {
+    #[default]
+    None = 0,
+    Token = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum VideoMiroTalkPresenterType {
+    #[default]
+    FirstToJoin = 0,
+    HostUser = 1,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum VideoProviderType {
+    #[default]
+    Jitsi = 0,
+    Galene = 1,
+    Zoom = 2,
+    BigBlueButton = 3,
+    OpenVidu = 4,
+    MiroTalk = 5,
+    UrlTemplate = 6,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum VideoZoomGuestEntry {
+    #[default]
+    AfterHost = 0,
+    BeforeHost = 1,
+    WaitingRoom = 2,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[repr(u16)]
+pub enum Weekday {
+    #[default]
+    Monday = 0,
+    Tuesday = 1,
+    Wednesday = 2,
+    Thursday = 3,
+    Friday = 4,
+    Saturday = 5,
+    Sunday = 6,
 }
 
 pub static ENCRYPTION_HARVEST_VARIABLE: &[ExpressionVariable] =

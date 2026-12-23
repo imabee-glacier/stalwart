@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -225,6 +225,9 @@ impl<'a> Source<'a> {
         decrypt: Option<(&Decryptor, ObjRef)>,
         out: &mut Vec<u8>,
     ) -> DecodeOutcome {
+        if !self.charge_scan(raw.len()) {
+            return DecodeOutcome::Truncated;
+        }
         let Codec {
             decoder,
             stages,

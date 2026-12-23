@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2020 Stalwart Labs LLC <hello@stalw.art>
+ * SPDX-FileCopyrightText: 2020 Stalwart Labs <hello@stalw.art>
  *
  * SPDX-License-Identifier: AGPL-3.0-only
  *
@@ -11,7 +11,10 @@ use crate::{
     analysis::score::ScoreAccumulator,
     modules::expression::{NO_PROBABILITY, ScoreVariables, SpamFilterResolver, StringResolver},
 };
-use common::{Server, ai::SpamAiConfig, config::mailstore::spamfilter::Location};
+use common::{
+    Server,
+    config::{mailstore::spamfilter::Location, runtime::SpamAiConfig},
+};
 use std::time::Instant;
 
 pub async fn evaluate(
